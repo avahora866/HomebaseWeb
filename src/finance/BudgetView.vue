@@ -152,6 +152,25 @@ const filteredTransactions = computed(() => {
   })
 })
 
+// Totals over just the filtered transactions, using the same sign convention
+// as the backend's monthly summary (positive = in, negative = out). Shown
+// beside the filters; the month's own summary in the header never changes.
+const filteredTotals = computed(() => {
+  let income = 0
+  let spending = 0
+  for (const t of filteredTransactions.value) {
+    if (t.amount > 0) income += t.amount
+    else spending += t.amount
+  }
+  const monthSpending = summary.value?.totalSpending ?? 0
+  return {
+    income,
+    spending: Math.abs(spending),
+    net: income + spending,
+    shareOfMonthSpending: monthSpending > 0 ? Math.abs(spending) / monthSpending : null,
+  }
+})
+
 function txForDay(day: number) {
   const year = cal.value.getFullYear()
   const month = cal.value.getMonth()
@@ -574,7 +593,18 @@ async function exportCustomRange() {
         Subscriptions only
       </label>
       <button v-if="filtersActive" class="btn btn-ghost" @click="clearFilters">Clear filters</button>
-      <span class="bud-tx-count">{{ filteredTransactions.length }} transaction{{ filteredTransactions.length === 1 ? '' : 's' }}</span>
+      <div class="bud-filter-totals">
+        <span class="bud-tx-count">{{ filteredTransactions.length }} transaction{{ filteredTransactions.length === 1 ? '' : 's' }}</span>
+        <span v-if="filtersActive" class="bud-summary bud-summary-filtered" aria-label="Filtered totals">
+          <span class="lbl">Filtered</span>
+          <span v-if="filteredTotals.income > 0"><span class="lbl">In</span><span class="ret-pos">{{ money(filteredTotals.income) }}</span></span>
+          <span>
+            <span class="lbl">Out</span><span class="ret-neg">{{ money(filteredTotals.spending) }}</span>
+            <span v-if="filteredTotals.shareOfMonthSpending !== null" class="bud-share">({{ Math.round(filteredTotals.shareOfMonthSpending * 100) }}% of month)</span>
+          </span>
+          <span v-if="filteredTotals.income > 0"><span class="lbl">Net</span><span :class="filteredTotals.net >= 0 ? 'ret-pos' : 'ret-neg'">{{ money(filteredTotals.net) }}</span></span>
+        </span>
+      </div>
     </div>
 
     <div class="cal-grid">
@@ -898,7 +928,10 @@ async function exportCustomRange() {
 .bud-filters { display: flex; align-items: flex-end; gap: var(--space-4); margin-bottom: var(--space-5); }
 .bud-filters .field { width: 200px; }
 .bud-filter-check { display: flex; align-items: center; gap: var(--space-2); font-size: 13px; padding-bottom: 8px; cursor: pointer; }
-.bud-tx-count { margin-left: auto; font-size: 13px; color: var(--color-neutral-500); padding-bottom: 8px; }
+.bud-filter-totals { margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; gap: var(--space-1); padding-bottom: 8px; }
+.bud-tx-count { font-size: 13px; color: var(--color-neutral-500); }
+.bud-summary-filtered { gap: var(--space-4); }
+.bud-share { color: var(--color-neutral-500); margin-left: var(--space-1); font-size: 12px; }
 .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: var(--space-2); }
 .cal-daylabel { text-align: center; font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--color-neutral-500); padding-bottom: var(--space-2); }
 .cal-tile { border-top: 1px solid var(--color-neutral-300); min-height: 92px; padding: var(--space-2); display: flex; flex-direction: column; justify-content: space-between; cursor: pointer; }
