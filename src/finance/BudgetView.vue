@@ -24,7 +24,6 @@ interface UploadItem {
   error: string | null
 }
 
-const NO_TAGS_VALUE = '__no_tags__'
 
 const cal = ref(new Date())
 const transactions = ref<Transaction[]>([])
@@ -33,7 +32,10 @@ const loading = ref(false)
 const modalDay = ref<number | null>(null)
 const selectedTx = ref<Transaction | null>(null)
 
-const tagFilter = ref('')
+// Tags to keep (a transaction matches if it has any of them), plus whether
+// untagged transactions are kept. Nothing selected means every transaction.
+const selectedTags = ref<Set<string>>(new Set())
+const includeUntagged = ref(false)
 const subscriptionsOnly = ref(false)
 
 const tagDraft = ref('')
@@ -128,28 +130,72 @@ function nextMonth() {
   selectedTx.value = null
 }
 
+// A transaction's `tags` is a comma-separated list ("food, travel"). Filter
+// on the individual tags, as the mobile app does, so picking "food" also
+// matches transactions tagged with food plus something else.
+function tagList(t: Transaction): string[] {
+  return (t.tags ?? '').split(',').map((tag) => tag.trim()).filter((tag) => tag !== '')
+}
+
 const availableTags = computed(() => {
   const tags = new Set<string>()
   for (const t of transactions.value) {
-    if (t.tags) tags.add(t.tags)
+    for (const tag of tagList(t)) tags.add(tag)
   }
   return [...tags].sort((a, b) => a.localeCompare(b))
 })
 
-const filtersActive = computed(() => tagFilter.value !== '' || subscriptionsOnly.value)
+// Chips to offer: this month's tags plus any still selected from another
+// month, so a selection can always be seen and cleared.
+const tagChips = computed(() =>
+  [...new Set([...availableTags.value, ...selectedTags.value])].sort((a, b) => a.localeCompare(b)),
+)
+
+function toggleTag(tag: string) {
+  const next = new Set(selectedTags.value)
+  if (next.has(tag)) next.delete(tag)
+  else next.add(tag)
+  selectedTags.value = next
+}
+
+const tagFilterActive = computed(() => selectedTags.value.size > 0 || includeUntagged.value)
+const filtersActive = computed(() => tagFilterActive.value || subscriptionsOnly.value)
 
 function clearFilters() {
-  tagFilter.value = ''
+  selectedTags.value = new Set()
+  includeUntagged.value = false
   subscriptionsOnly.value = false
 }
 
 const filteredTransactions = computed(() => {
   return transactions.value.filter((t) => {
     if (subscriptionsOnly.value && !t.subscription) return false
-    if (tagFilter.value === NO_TAGS_VALUE && t.tags) return false
-    if (tagFilter.value && tagFilter.value !== NO_TAGS_VALUE && t.tags !== tagFilter.value) return false
+    if (tagFilterActive.value) {
+      const tags = tagList(t)
+      const keep = tags.length === 0 ? includeUntagged.value : tags.some((tag) => selectedTags.value.has(tag))
+      if (!keep) return false
+    }
     return true
   })
+})
+
+// Totals over just the filtered transactions, using the same sign convention
+// as the backend's monthly summary (positive = in, negative = out). Shown
+// beside the filters; the month's own summary in the header never changes.
+const filteredTotals = computed(() => {
+  let income = 0
+  let spending = 0
+  for (const t of filteredTransactions.value) {
+    if (t.amount > 0) income += t.amount
+    else spending += t.amount
+  }
+  const monthSpending = summary.value?.totalSpending ?? 0
+  return {
+    income,
+    spending: Math.abs(spending),
+    net: income + spending,
+    shareOfMonthSpending: monthSpending > 0 ? Math.abs(spending) / monthSpending : null,
+  }
 })
 
 function txForDay(day: number) {
@@ -561,20 +607,43 @@ async function exportCustomRange() {
     </div>
 
     <div class="bud-filters">
-      <div class="field">
-        <label for="tag-filter">Tag</label>
-        <select id="tag-filter" class="input" v-model="tagFilter">
-          <option value="">All tags</option>
-          <option :value="NO_TAGS_VALUE">No tags</option>
-          <option v-for="t in availableTags" :key="t" :value="t">{{ t }}</option>
-        </select>
-      </div>
       <label class="bud-filter-check">
         <input type="checkbox" v-model="subscriptionsOnly" />
         Subscriptions only
       </label>
       <button v-if="filtersActive" class="btn btn-ghost" @click="clearFilters">Clear filters</button>
-      <span class="bud-tx-count">{{ filteredTransactions.length }} transaction{{ filteredTransactions.length === 1 ? '' : 's' }}</span>
+      <div class="bud-filter-totals">
+        <span class="bud-tx-count">{{ filteredTransactions.length }} transaction{{ filteredTransactions.length === 1 ? '' : 's' }}</span>
+        <span v-if="filtersActive" class="bud-summary bud-summary-filtered" aria-label="Filtered totals">
+          <span class="lbl">Filtered</span>
+          <span v-if="filteredTotals.income > 0"><span class="lbl">In</span><span class="ret-pos">{{ money(filteredTotals.income) }}</span></span>
+          <span>
+            <span class="lbl">Out</span><span class="ret-neg">{{ money(filteredTotals.spending) }}</span>
+            <span v-if="filteredTotals.shareOfMonthSpending !== null" class="bud-share">({{ Math.round(filteredTotals.shareOfMonthSpending * 100) }}% of month)</span>
+          </span>
+          <span v-if="filteredTotals.income > 0"><span class="lbl">Net</span><span :class="filteredTotals.net >= 0 ? 'ret-pos' : 'ret-neg'">{{ money(filteredTotals.net) }}</span></span>
+        </span>
+      </div>
+    </div>
+
+    <div class="bud-tag-chips" role="group" aria-label="Filter by tag">
+      <span class="bud-tag-chips-lbl">Tags</span>
+      <button
+        type="button"
+        class="bud-chip"
+        :class="{ on: includeUntagged }"
+        :aria-pressed="includeUntagged"
+        @click="includeUntagged = !includeUntagged"
+      >No tags</button>
+      <button
+        v-for="t in tagChips"
+        :key="t"
+        type="button"
+        class="bud-chip"
+        :class="{ on: selectedTags.has(t) }"
+        :aria-pressed="selectedTags.has(t)"
+        @click="toggleTag(t)"
+      >{{ t }}</button>
     </div>
 
     <div class="cal-grid">
@@ -896,9 +965,16 @@ async function exportCustomRange() {
 .bud-summary { display: flex; gap: var(--space-5); font-size: 13px; }
 .bud-summary .lbl { color: var(--color-neutral-500); margin-right: var(--space-1); }
 .bud-filters { display: flex; align-items: flex-end; gap: var(--space-4); margin-bottom: var(--space-5); }
-.bud-filters .field { width: 200px; }
+.bud-tag-chips { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: calc(var(--space-2) * -1) 0 var(--space-5); }
+.bud-tag-chips-lbl { font-size: 12px; color: var(--color-neutral-500); margin-right: var(--space-1); }
+.bud-chip { font: inherit; font-size: 12px; padding: 3px 12px; border-radius: 999px; border: 1px solid var(--color-neutral-300); background: transparent; color: var(--color-text); cursor: pointer; }
+.bud-chip:hover { border-color: var(--color-accent); }
+.bud-chip.on { background: var(--color-accent); border-color: var(--color-accent); color: #fff; }
 .bud-filter-check { display: flex; align-items: center; gap: var(--space-2); font-size: 13px; padding-bottom: 8px; cursor: pointer; }
-.bud-tx-count { margin-left: auto; font-size: 13px; color: var(--color-neutral-500); padding-bottom: 8px; }
+.bud-filter-totals { margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; gap: var(--space-1); padding-bottom: 8px; }
+.bud-tx-count { font-size: 13px; color: var(--color-neutral-500); }
+.bud-summary-filtered { gap: var(--space-4); }
+.bud-share { color: var(--color-neutral-500); margin-left: var(--space-1); font-size: 12px; }
 .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: var(--space-2); }
 .cal-daylabel { text-align: center; font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--color-neutral-500); padding-bottom: var(--space-2); }
 .cal-tile { border-top: 1px solid var(--color-neutral-300); min-height: 92px; padding: var(--space-2); display: flex; flex-direction: column; justify-content: space-between; cursor: pointer; }
