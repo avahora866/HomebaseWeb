@@ -128,10 +128,17 @@ function nextMonth() {
   selectedTx.value = null
 }
 
+// A transaction's `tags` is a comma-separated list ("food, travel"). Filter
+// on the individual tags, as the mobile app does, so picking "food" also
+// matches transactions tagged with food plus something else.
+function tagList(t: Transaction): string[] {
+  return (t.tags ?? '').split(',').map((tag) => tag.trim()).filter((tag) => tag !== '')
+}
+
 const availableTags = computed(() => {
   const tags = new Set<string>()
   for (const t of transactions.value) {
-    if (t.tags) tags.add(t.tags)
+    for (const tag of tagList(t)) tags.add(tag)
   }
   return [...tags].sort((a, b) => a.localeCompare(b))
 })
@@ -146,8 +153,8 @@ function clearFilters() {
 const filteredTransactions = computed(() => {
   return transactions.value.filter((t) => {
     if (subscriptionsOnly.value && !t.subscription) return false
-    if (tagFilter.value === NO_TAGS_VALUE && t.tags) return false
-    if (tagFilter.value && tagFilter.value !== NO_TAGS_VALUE && t.tags !== tagFilter.value) return false
+    if (tagFilter.value === NO_TAGS_VALUE && tagList(t).length > 0) return false
+    if (tagFilter.value && tagFilter.value !== NO_TAGS_VALUE && !tagList(t).includes(tagFilter.value)) return false
     return true
   })
 })
