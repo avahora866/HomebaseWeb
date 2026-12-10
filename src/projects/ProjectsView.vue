@@ -143,14 +143,19 @@ const board = computed(() =>
 )
 
 async function loadTasks() {
-  if (activeProjectId.value === null) return
+  const projectId = activeProjectId.value
+  if (projectId === null) return
   tasksLoading.value = true
+  // If the user leaves or switches board while this is in flight, the answer
+  // belongs to a board no longer on screen and must not be shown on this one.
+  const stillCurrent = () => activeProjectId.value === projectId
   try {
-    activeTasks.value = await getProjectTasks(activeProjectId.value)
+    const tasks = await getProjectTasks(projectId)
+    if (stillCurrent()) activeTasks.value = tasks
   } catch (e) {
-    loadError.value = e instanceof Error ? e.message : 'Failed to load tasks'
+    if (stillCurrent()) loadError.value = e instanceof Error ? e.message : 'Failed to load tasks'
   } finally {
-    tasksLoading.value = false
+    if (stillCurrent()) tasksLoading.value = false
   }
 }
 
@@ -164,6 +169,7 @@ function backToList() {
   view.value = 'list'
   activeProjectId.value = null
   activeTasks.value = []
+  tasksLoading.value = false
 }
 
 // --- new project dialog ---
