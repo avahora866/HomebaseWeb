@@ -90,7 +90,12 @@ const monthRange = computed(() => {
   }
 })
 
+// Flicking quickly between months leaves several loads in flight; only the
+// latest may write, or a slow older month's data lands under the newer heading.
+let latestFetch = 0
+
 async function fetchData() {
+  const fetchId = ++latestFetch
   loading.value = true
   const { from, to } = monthRange.value
   const year = cal.value.getFullYear()
@@ -102,12 +107,13 @@ async function fetchData() {
       getTransactions(from, to),
       getMonthlySummary(monthParam),
     ])
+    if (fetchId !== latestFetch) return
     transactions.value = txData
     summary.value = summaryData
   } catch (e) {
     console.error('Failed to load budget data', e)
   } finally {
-    loading.value = false
+    if (fetchId === latestFetch) loading.value = false
   }
 }
 
