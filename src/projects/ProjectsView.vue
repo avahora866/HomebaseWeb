@@ -12,25 +12,8 @@ import {
   updateProject,
   updateTask,
 } from './api'
+import { STATUSES, STATUS_LABEL, TAG_CLASS } from './status'
 import type { Category, Project, ProjectStatus, Task, TaskPriority, TaskStatus } from './types'
-
-const STATUSES: { key: ProjectStatus; label: string }[] = [
-  { key: 'IDEA', label: 'Idea' },
-  { key: 'IN_PROGRESS', label: 'In Progress' },
-  { key: 'PAUSED', label: 'Paused' },
-  { key: 'COMPLETED', label: 'Completed' },
-  { key: 'ARCHIVED', label: 'Archived' },
-]
-const STATUS_LABEL: Record<ProjectStatus, string> = Object.fromEntries(
-  STATUSES.map((s) => [s.key, s.label]),
-) as Record<ProjectStatus, string>
-const TAG_CLASS: Record<ProjectStatus, string> = {
-  IDEA: 'tag-neutral',
-  IN_PROGRESS: 'tag-accent',
-  PAUSED: 'tag-outline',
-  COMPLETED: 'tag-accent-2',
-  ARCHIVED: 'tag-neutral',
-}
 
 const COLUMNS: { key: TaskStatus; label: string }[] = [
   { key: 'TODO', label: 'To Do' },
@@ -44,6 +27,14 @@ const PRIORITIES: { key: TaskPriority | ''; label: string }[] = [
   { key: 'MEDIUM', label: 'Medium' },
   { key: 'LOW', label: 'Low' },
 ]
+
+/**
+ * [openProjectId] opens straight onto that project's board — e.g. a project linked from a Learning
+ * Path topic — and [returnLabel] turns the board's back button into a way back there.
+ */
+const props = defineProps<{ openProjectId?: number | null; returnLabel?: string | null }>()
+const emit = defineEmits<{ return: [] }>()
+const returnTo = ref<string | null>(null)
 
 const view = ref<'list' | 'board'>('list')
 const projects = ref<Project[]>([])
@@ -77,9 +68,18 @@ async function loadCategories() {
   }
 }
 
-onMounted(() => {
-  loadProjects()
+onMounted(async () => {
   loadCategories()
+  if (props.openProjectId != null) {
+    returnTo.value = props.returnLabel ?? null
+    openBoard(props.openProjectId)
+  }
+  await loadProjects()
+  // The project may have been deleted since the link to it was shown.
+  if (activeProjectId.value !== null && !loadError.value && !projects.value.some((p) => p.id === activeProjectId.value)) {
+    backToList()
+    loadError.value = 'That project no longer exists.'
+  }
 })
 
 const filteredProjects = computed(() => {
@@ -160,6 +160,7 @@ async function openBoard(id: number) {
   await loadTasks()
 }
 function backToList() {
+  returnTo.value = null
   view.value = 'list'
   activeProjectId.value = null
   activeTasks.value = []
@@ -530,9 +531,11 @@ function subtaskLabel(subtasks: { done: boolean }[]): string {
     </template>
 
     <template v-else-if="view === 'board' && activeProject">
-      <button class="btn btn-ghost proj-back" @click="backToList">← Projects</button>
+      <button class="btn btn-ghost proj-back" @click="returnTo ? emit('return') : backToList()">
+        ← {{ returnTo ?? 'Projects' }}
+      </button>
       <p class="fin-kicker">Projects — Board</p>
-      <div class="proj-board-head">
+      <div class="proj-board-head" :class="{ 'has-desc': activeProject.description }">
         <div>
           <h1 class="fin-title proj-board-title">{{ activeProject.name }}</h1>
           <span class="tag" :class="TAG_CLASS[activeProject.status]">{{ STATUS_LABEL[activeProject.status] }}</span>
@@ -551,6 +554,7 @@ function subtaskLabel(subtasks: { done: boolean }[]): string {
           </button>
         </div>
       </div>
+      <p v-if="activeProject.description" class="proj-board-desc">{{ activeProject.description }}</p>
 
       <p v-if="tasksLoading" style="color: var(--color-neutral-500)">Loading tasks…</p>
       <div v-else class="proj-board">
@@ -773,6 +777,8 @@ function subtaskLabel(subtasks: { done: boolean }[]): string {
 .proj-board-head { display: flex; justify-content: space-between; align-items: flex-end; gap: var(--space-4); margin-bottom: var(--space-6); flex-wrap: wrap; }
 .proj-board-title { font-size: clamp(28px, 3.4vw, 40px); margin-bottom: var(--space-2); }
 .proj-board-head .tag + .tag { margin-left: var(--space-2); }
+.proj-board-head.has-desc { margin-bottom: var(--space-3); }
+.proj-board-desc { margin: 0 0 var(--space-6); font-size: 14px; line-height: 1.6; color: var(--color-neutral-700); white-space: pre-wrap; }
 .proj-board-actions { display: flex; gap: var(--space-2); }
 
 .proj-board { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-5); align-items: start; }
