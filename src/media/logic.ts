@@ -112,6 +112,11 @@ export function starValue(index: number, onLeftHalf: boolean, wholeStarsOnly: bo
   return onLeftHalf && !wholeStarsOnly ? index - 0.5 : index
 }
 
+/** Name, or (until the weekly update fills it in) whatever the item was added by. */
+export function displayName(item: MediaItem): string | null {
+  return item.name || item.link || item.isbn || null
+}
+
 export function deleteConfirmText(item: MediaItem, childKind: string | null): string {
   const base = `Delete "${item.name ?? 'this item'}"?`
   const count = item.children?.length ?? 0

@@ -44,6 +44,11 @@ function datalistOptions(key: string): string[] {
   return labelOptions(store.itemsByType[props.info.type] ?? [], key)
 }
 
+/** Closing mid-save would drop the `saved` emit, leaving the drawer stale. */
+function close() {
+  if (!saving.value) emit('close')
+}
+
 async function save() {
   if (saving.value) return
   for (const f of props.info.fields) if (f.input === 'labels' && labelDraft[f.key]?.trim()) addLabel(f.key)
@@ -67,7 +72,7 @@ async function save() {
 </script>
 
 <template>
-  <div class="dialog-backdrop" @click="emit('close')">
+  <div class="dialog-backdrop" @click="close" @keydown.esc="close">
     <div class="dialog" @click.stop>
       <div class="dialog-title">Edit {{ info.label }}</div>
       <div class="dialog-body em-body">
@@ -116,7 +121,7 @@ async function save() {
       </div>
       <p v-if="error" class="em-error">{{ error }}</p>
       <div class="dialog-actions">
-        <button class="btn btn-ghost" @click="emit('close')">Cancel</button>
+        <button class="btn btn-ghost" :disabled="saving" @click="close">Cancel</button>
         <button class="btn btn-primary" :disabled="saving" @click="save">{{ saving ? 'Saving…' : 'Save' }}</button>
       </div>
     </div>

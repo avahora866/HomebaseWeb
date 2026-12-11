@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildPatch, deleteConfirmText, filterItems, labelOptions, nextProgress, ratingSteps, sortItems, starValue, withItem } from '../logic'
+import { buildPatch, deleteConfirmText, displayName, filterItems, labelOptions, nextProgress, ratingSteps, sortItems, starValue, withItem } from '../logic'
 import { emptyFilters, type FieldInfo, type MediaItem } from '../types'
 
 let nextId = 1
@@ -152,5 +152,14 @@ describe('deleteConfirmText', () => {
       .toBe('Delete "Show"? Its 2 seasons will be deleted too.')
     expect(deleteConfirmText(item({ name: 'Show', children: kids.slice(0, 1) }), 'Issue'))
       .toBe('Delete "Show"? Its 1 issue will be deleted too.')
+  })
+})
+
+describe('displayName', () => {
+  it('prefers the name, then link, then isbn', () => {
+    expect(displayName(item({ name: 'A', link: 'http://x' }))).toBe('A')
+    expect(displayName(item({ name: null, link: 'http://x', isbn: '1' }))).toBe('http://x')
+    expect(displayName(item({ name: null, link: null, isbn: '978' }))).toBe('978')
+    expect(displayName(item({ name: null }))).toBeNull()
   })
 })

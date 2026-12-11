@@ -12,7 +12,7 @@ const OPTION_KEYS: OptionKey[] = ['status', 'publicationStatus', 'kind']
 const LABEL_KEYS = ['fandoms', 'tags', 'genres']
 
 function fieldLabel(key: string): string {
-  return props.info.fields.find((f) => f.key === key)?.label ?? key
+  return [...props.info.fields, ...props.info.readOnly].find((f) => f.key === key)?.label ?? key
 }
 
 const optionFilters = computed(() =>

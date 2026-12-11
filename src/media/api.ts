@@ -2,11 +2,17 @@ import { resolveApiBaseUrl } from '../settings/apiEnvironment'
 import type { MediaItem, MediaTypeInfo, MediaTypeKey } from './types'
 
 async function request<T>(path: string, method: string, body?: unknown): Promise<T> {
-  const response = await fetch(`${resolveApiBaseUrl()}${path}`, {
-    method,
-    headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
-    body: body !== undefined ? JSON.stringify(body) : undefined,
-  })
+  const url = `${resolveApiBaseUrl()}${path}`
+  let response: Response
+  try {
+    response = await fetch(url, {
+      method,
+      headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    })
+  } catch {
+    throw new Error("Couldn't reach Homebase")
+  }
   if (!response.ok) {
     const detail = await response.json().catch(() => null)
     throw new Error(detail?.message ?? detail?.detail ?? `Request to ${path} failed: ${response.status}`)

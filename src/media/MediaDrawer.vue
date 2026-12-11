@@ -3,11 +3,11 @@ import { computed, ref, watch } from 'vue'
 import { deleteItem, getItem, markCaughtUp, patchItem } from './api'
 import EditMediaDialog from './EditMediaDialog.vue'
 import RatingStars from './RatingStars.vue'
-import { deleteConfirmText, nextProgress } from './logic'
+import { deleteConfirmText, displayName, nextProgress } from './logic'
 import { useMediaStore } from './store'
 import type { FieldInfo, MediaItem, MediaTypeInfo } from './types'
 
-const props = defineProps<{ id: number; info: MediaTypeInfo }>()
+const props = defineProps<{ id: number; info: MediaTypeInfo; notice?: string | null }>()
 const emit = defineEmits<{ close: [] }>()
 
 const store = useMediaStore()
@@ -168,7 +168,10 @@ function onEdited(updated: MediaItem) {
         <div class="md-titles">
           <button v-if="parent" class="md-back" @click="backToParent">Back to {{ parent.name ?? 'parent' }}</button>
           <p class="md-kind">{{ info.label }}</p>
-          <h2 class="md-title">{{ item?.name ?? (loading ? 'Loading…' : '—') }}</h2>
+          <h2 class="md-title" :class="{ 'md-title-muted': item && !item.name }">
+            {{ (item && displayName(item)) ?? (loading ? 'Loading…' : '—') }}
+          </h2>
+          <p v-if="notice && !parent" class="md-notice">{{ notice }}</p>
         </div>
         <button class="btn btn-ghost" aria-label="Close" @click="emit('close')">✕</button>
       </div>
@@ -212,7 +215,7 @@ function onEdited(updated: MediaItem) {
           </template>
         </dl>
 
-        <div v-if="info.childKind" class="md-children">
+        <div v-if="info.childKind && item.parentId === null" class="md-children">
           <h3 class="md-sub">{{ info.childKind }}s</h3>
           <p v-if="!item.children?.length" class="md-muted">None yet.</p>
           <ul v-else class="md-child-list">
@@ -258,6 +261,8 @@ function onEdited(updated: MediaItem) {
 .md-back:hover { text-decoration: underline; }
 .md-kind { font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--color-neutral-600); margin: 0 0 6px; }
 .md-title { font-family: var(--font-heading); font-weight: 400; font-size: 26px; line-height: 1.15; margin: 0; overflow-wrap: anywhere; }
+.md-title-muted { color: var(--color-neutral-500); }
+.md-notice { color: var(--color-accent-700); font-size: 13px; margin: var(--space-2) 0 0; }
 .md-error { font-size: 13px; color: var(--color-accent-2-700); margin: 0; }
 .md-muted { font-size: 13px; color: var(--color-neutral-500); margin: 0; }
 .md-fields { display: grid; grid-template-columns: 120px 1fr; gap: var(--space-2) var(--space-3); margin: 0; align-items: center; }

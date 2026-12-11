@@ -3,7 +3,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import AddMediaDialog from './AddMediaDialog.vue'
 import MediaDrawer from './MediaDrawer.vue'
 import MediaFilters from './MediaFilters.vue'
-import { filterItems, sortItems } from './logic'
+import { displayName, filterItems, sortItems } from './logic'
 import { useMediaStore } from './store'
 import { emptyFilters } from './types'
 import type { MediaItem, MediaTypeKey } from './types'
@@ -18,7 +18,8 @@ const selectedType = ref<MediaTypeKey | null>(null)
 const sort = ref<Sort>('name')
 const adding = ref(false)
 const selectedId = ref<number | null>(null)
-const notice = ref<string | null>(null)
+/** The item just added; its drawer shows the weekly-update notice. */
+const newItemId = ref<number | null>(null)
 
 const info = computed(() => (selectedType.value ? store.typeInfo(selectedType.value) : undefined))
 const items = computed<MediaItem[] | undefined>(() => (selectedType.value ? store.itemsByType[selectedType.value] : undefined))
@@ -41,7 +42,7 @@ const extraColumns = computed(() =>
   (info.value?.filters ?? [])
     .filter((k) => k !== 'status' && k !== 'rating')
     .slice(0, 2)
-    .map((key) => ({ key, label: info.value?.fields.find((f) => f.key === key)?.label ?? key })),
+    .map((key) => ({ key, label: [...info.value!.fields, ...info.value!.readOnly].find((f) => f.key === key)?.label ?? key })),
 )
 
 const showLoading = computed(() => !items.value && store.loading && !store.error)
@@ -49,6 +50,7 @@ const refreshing = computed(() => !!items.value && store.loading)
 
 function stars(rating: number | null): string {
   if (rating === null) return '—'
+  if (rating === 0) return '☆'
   return '★'.repeat(Math.floor(rating)) + (rating % 1 >= 0.5 ? '½' : '')
 }
 
@@ -66,7 +68,7 @@ function progress(item: MediaItem): string {
 function open(type: MediaTypeKey) {
   selectedType.value = type
   selectedId.value = null
-  notice.value = null
+  newItemId.value = null
   store.filtersByType[type] ??= emptyFilters()
   if (store.itemsByType[type]) store.clearError()
   void store.loadItems(type)
@@ -90,8 +92,12 @@ function refresh() {
 function onCreated(item: MediaItem) {
   adding.value = false
   selectedId.value = item.id
-  notice.value = 'The rest is filled in by the next weekly update.'
+  newItemId.value = item.id
 }
+
+watch(selectedId, (id) => {
+  if (id !== newItemId.value) newItemId.value = null
+})
 
 watch(sorts, (s) => {
   if (s.length && !s.includes(sort.value)) sort.value = s[0]!
@@ -121,7 +127,6 @@ onMounted(start)
       {{ store.error }}
       <button class="btn btn-secondary" @click="retry">Retry</button>
     </p>
-    <p v-else-if="notice" class="media-notice">{{ notice }}</p>
 
     <template v-if="info && items">
       <MediaFilters :info="info" :items="items" :model-value="filters" @update:model-value="setFilters" />
@@ -157,7 +162,7 @@ onMounted(start)
             :class="{ selected: item.id === selectedId }"
             @click="selectedId = item.id"
           >
-            <td>{{ item.name ?? '—' }}</td>
+            <td :class="{ 'media-muted': !item.name }">{{ displayName(item) ?? '—' }}</td>
             <td>{{ item.status ?? '—' }}</td>
             <td>{{ stars(item.rating) }}</td>
             <td v-if="hasProgress">{{ progress(item) }}</td>
@@ -171,7 +176,13 @@ onMounted(start)
     </template>
     <p v-else-if="showLoading" class="media-hint">{{ store.waking ? 'Waking Homebase up…' : 'Loading…' }}</p>
 
-    <MediaDrawer v-if="selectedId !== null && info" :id="selectedId" :info="info" @close="selectedId = null" />
+    <MediaDrawer
+      v-if="selectedId !== null && info"
+      :id="selectedId"
+      :info="info"
+      :notice="selectedId === newItemId ? 'The rest is filled in by the next weekly update.' : null"
+      @close="selectedId = null"
+    />
     <AddMediaDialog v-if="adding && info" :info="info" @close="adding = false" @created="onCreated" />
   </div>
 </template>
@@ -186,7 +197,7 @@ onMounted(start)
 .media-sort { width: 160px; }
 .media-hint { font-size: 13px; color: var(--color-neutral-500); align-self: center; }
 .media-error { color: var(--color-accent-2-700); display: flex; align-items: center; gap: var(--space-3); }
-.media-notice { color: var(--color-accent-700); font-size: 13px; }
+.media-muted { color: var(--color-neutral-500); }
 .media-row { cursor: pointer; }
 .media-row.selected { background: color-mix(in srgb, var(--color-accent) 10%, transparent); }
 .media-empty { text-align: center; color: var(--color-neutral-500); }

@@ -40,10 +40,10 @@ function returnToLearning() {
     :return-label="projectRequest?.from ?? null"
     @return="returnToLearning"
   />
-  <MediaView v-else-if="view === 'media'" />
   <SettingsView v-else-if="view === 'settings'" />
-  <!-- Kept alive so leaving for a linked project (or any other tab) and coming back lands on the same topic. -->
+  <!-- Kept alive so leaving for a linked project (or any other tab) and coming back lands on the same topic / media type. -->
   <KeepAlive>
-    <LearningPathView v-if="view === 'learning'" />
+    <MediaView v-if="view === 'media'" />
+    <LearningPathView v-else-if="view === 'learning'" />
   </KeepAlive>
 </template>
