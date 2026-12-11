@@ -1,0 +1,126 @@
+import type { FieldInfo, MediaFilters, MediaItem } from './types'
+
+type Sort = 'name' | 'rating' | 'logDate'
+
+const byText = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'base' })
+
+export function filterItems(items: MediaItem[], f: MediaFilters): MediaItem[] {
+  const search = f.search.trim().toLowerCase()
+  return items.filter((item) => {
+    if (item.parentId !== null) return false
+    if (search && !(item.name ?? '').toLowerCase().includes(search)) return false
+    for (const key of ['status', 'publicationStatus', 'kind'] as const) {
+      const selected = f.options[key]
+      if (selected?.length && !(item[key] !== null && selected.includes(item[key]))) return false
+    }
+    for (const key of ['fandoms', 'tags', 'genres'] as const) {
+      const selected = f.labels[key]
+      if (selected?.length && !(item[key] ?? []).some((v) => selected.includes(v))) return false
+    }
+    if (f.minRating === 'unrated') {
+      if (item.rating !== null) return false
+    } else if (f.minRating !== null) {
+      if (item.rating === null || item.rating < f.minRating) return false
+    }
+    if (f.animated === 'animated' && item.animated !== true) return false
+    if (f.animated === 'live' && item.animated !== false) return false
+    return true
+  })
+}
+
+export function sortItems(items: MediaItem[], sort: Sort): MediaItem[] {
+  const compare = (a: MediaItem, b: MediaItem): number => {
+    switch (sort) {
+      case 'name':
+        return byText(a.name!, b.name!)
+      case 'rating':
+        return b.rating! - a.rating!
+      case 'logDate':
+        return b.logDate! < a.logDate! ? -1 : b.logDate! > a.logDate! ? 1 : 0
+    }
+  }
+  const valueOf = (i: MediaItem) => (sort === 'name' ? i.name : sort === 'rating' ? i.rating : i.logDate)
+  return [...items].sort((a, b) => {
+    const an = valueOf(a) === null, bn = valueOf(b) === null
+    if (an || bn) return an === bn ? 0 : an ? 1 : -1
+    return compare(a, b)
+  })
+}
+
+export function labelOptions(items: MediaItem[], key: string): string[] {
+  const values = new Set<string>()
+  for (const item of items) {
+    if (item.parentId !== null) continue
+    const labels = (item as unknown as Record<string, unknown>)[key]
+    if (Array.isArray(labels)) for (const v of labels) values.add(v as string)
+  }
+  return [...values].sort(byText)
+}
+
+function isBlank(v: unknown): boolean {
+  return v === null || v === undefined || v === ''
+}
+
+function sameSet(a: string[], b: string[]): boolean {
+  const sa = new Set(a), sb = new Set(b)
+  return sa.size === sb.size && [...sa].every((v) => sb.has(v))
+}
+
+export function buildPatch(
+  original: MediaItem,
+  edited: Record<string, unknown>,
+  fields: FieldInfo[],
+): Record<string, unknown> {
+  const patch: Record<string, unknown> = {}
+  const orig = original as unknown as Record<string, unknown>
+  for (const { key, input } of fields) {
+    if (!(key in edited)) continue
+    const before = orig[key]
+    const after = edited[key]
+    if (input === 'labels') {
+      const next = Array.isArray(after) ? (after as string[]) : []
+      if (!sameSet(Array.isArray(before) ? (before as string[]) : [], next)) patch[key] = next
+    } else if (input === 'boolean') {
+      const next = isBlank(after) ? null : after
+      if ((before ?? null) !== next) patch[key] = next
+    } else {
+      const numeric = input === 'number' || input === 'rating'
+      if (numeric && !isBlank(after) && !Number.isFinite(Number(after))) continue
+      const next = isBlank(after) ? null : numeric ? Number(after) : after
+      const prev = isBlank(before) ? null : before
+      if (prev !== next) patch[key] = next
+    }
+  }
+  return patch
+}
+
+export function ratingSteps(wholeStarsOnly: boolean): number[] {
+  const step = wholeStarsOnly ? 1 : 0.5
+  return Array.from({ length: 5 / step + 1 }, (_, i) => i * step)
+}
+
+export function withItem(items: MediaItem[], updated: MediaItem): MediaItem[] {
+  return items.map((i) => (i.id === updated.id ? updated : i))
+}
+
+export function nextProgress(current: number | null, delta: number): number {
+  return Math.max(0, (current ?? 0) + delta)
+}
+
+/** Rating for a click on star `index` (1-5); a click on the left half of a star gives the half step. */
+export function starValue(index: number, onLeftHalf: boolean, wholeStarsOnly: boolean): number {
+  return onLeftHalf && !wholeStarsOnly ? index - 0.5 : index
+}
+
+/** Name, or (until the weekly update fills it in) whatever the item was added by. */
+export function displayName(item: MediaItem): string | null {
+  return item.name || item.link || item.isbn || null
+}
+
+export function deleteConfirmText(item: MediaItem, childKind: string | null): string {
+  const base = `Delete "${item.name ?? 'this item'}"?`
+  const count = item.children?.length ?? 0
+  if (!count || !childKind) return base
+  const kind = childKind.toLowerCase()
+  return `${base} Its ${count} ${count === 1 ? kind : `${kind}s`} will be deleted too.`
+}
