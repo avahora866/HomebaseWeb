@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildPatch, filterItems, labelOptions, nextProgress, ratingSteps, sortItems, withItem } from '../logic'
+import { buildPatch, deleteConfirmText, filterItems, labelOptions, nextProgress, ratingSteps, sortItems, starValue, withItem } from '../logic'
 import { emptyFilters, type FieldInfo, type MediaItem } from '../types'
 
 let nextId = 1
@@ -128,5 +128,29 @@ describe('withItem', () => {
     const out = withItem([a, b], updated)
     expect(out).toEqual([a, updated])
     expect(out).not.toBe([a, b])
+  })
+})
+
+describe('starValue', () => {
+  it('gives half steps on the left half', () => {
+    expect(starValue(3, true, false)).toBe(2.5)
+    expect(starValue(3, false, false)).toBe(3)
+  })
+  it('stays whole when half stars are off', () => {
+    expect(starValue(3, true, true)).toBe(3)
+  })
+})
+
+describe('deleteConfirmText', () => {
+  it('asks plainly without children', () => {
+    expect(deleteConfirmText(item({ name: 'Dune' }), null)).toBe('Delete "Dune"?')
+    expect(deleteConfirmText(item({ name: 'Dune', children: [] }), 'Season')).toBe('Delete "Dune"?')
+  })
+  it('names how many children go too', () => {
+    const kids = [1, 2].map((id) => ({ id, name: null, status: null, total: null, currentProgress: null }))
+    expect(deleteConfirmText(item({ name: 'Show', children: kids }), 'Season'))
+      .toBe('Delete "Show"? Its 2 seasons will be deleted too.')
+    expect(deleteConfirmText(item({ name: 'Show', children: kids.slice(0, 1) }), 'Issue'))
+      .toBe('Delete "Show"? Its 1 issue will be deleted too.')
   })
 })

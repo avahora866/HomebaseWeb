@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import AddMediaDialog from './AddMediaDialog.vue'
+import MediaDrawer from './MediaDrawer.vue'
 import MediaFilters from './MediaFilters.vue'
 import { filterItems, sortItems } from './logic'
 import { useMediaStore } from './store'
@@ -64,6 +65,7 @@ function progress(item: MediaItem): string {
 
 function open(type: MediaTypeKey) {
   selectedType.value = type
+  selectedId.value = null
   notice.value = null
   store.filtersByType[type] ??= emptyFilters()
   if (store.itemsByType[type]) store.clearError()
@@ -169,6 +171,7 @@ onMounted(start)
     </template>
     <p v-else-if="showLoading" class="media-hint">{{ store.waking ? 'Waking Homebase up…' : 'Loading…' }}</p>
 
+    <MediaDrawer v-if="selectedId !== null && info" :id="selectedId" :info="info" @close="selectedId = null" />
     <AddMediaDialog v-if="adding && info" :info="info" @close="adding = false" @created="onCreated" />
   </div>
 </template>

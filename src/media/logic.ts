@@ -106,3 +106,16 @@ export function withItem(items: MediaItem[], updated: MediaItem): MediaItem[] {
 export function nextProgress(current: number | null, delta: number): number {
   return Math.max(0, (current ?? 0) + delta)
 }
+
+/** Rating for a click on star `index` (1-5); a click on the left half of a star gives the half step. */
+export function starValue(index: number, onLeftHalf: boolean, wholeStarsOnly: boolean): number {
+  return onLeftHalf && !wholeStarsOnly ? index - 0.5 : index
+}
+
+export function deleteConfirmText(item: MediaItem, childKind: string | null): string {
+  const base = `Delete "${item.name ?? 'this item'}"?`
+  const count = item.children?.length ?? 0
+  if (!count || !childKind) return base
+  const kind = childKind.toLowerCase()
+  return `${base} Its ${count} ${count === 1 ? kind : `${kind}s`} will be deleted too.`
+}
