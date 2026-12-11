@@ -16,8 +16,6 @@ Flutter app covers much of the same ground on a phone.
   - **Investment**: Trading212 portfolio allocation and holdings.
 - **Projects**: project tracker with categories, a project list filtered by status and category, and a per-project
   board of tasks with priorities and subtasks.
-- **Research**: fetches the research paper shortlist (at most one open-access survey per field,
-  with an LLM-written blurb and links).
 - **Learning Path**: fields → specialisations → nested topics with 1–5 confidence ratings,
   prerequisites, logs, learning resources and links to projects (which open that project's board).
 - **Settings**: choose which API the app calls (local or production URL); manage the transaction
@@ -36,7 +34,6 @@ src/
   layout/       top navigation
   finance/      Budget, Net Worth, Investment tabs
   projects/     project tracker
-  research/     research shortlist
   learning/     learning path (fields, specialisations, topic drawer, resources)
   settings/     API environment switch, tag rules
   assets/       design-system.css (shared styles)
