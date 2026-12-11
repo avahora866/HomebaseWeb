@@ -3,11 +3,12 @@ import { provide, ref } from 'vue'
 import AppNav from './layout/AppNav.vue'
 import FinanceView from './finance/FinanceView.vue'
 import ProjectsView from './projects/ProjectsView.vue'
+import MediaView from './media/MediaView.vue'
 import LearningPathView from './learning/LearningPathView.vue'
 import SettingsView from './settings/SettingsView.vue'
 import { openProjectKey } from './navigation'
 
-type View = 'finance' | 'projects' | 'learning' | 'settings'
+type View = 'finance' | 'projects' | 'media' | 'learning' | 'settings'
 
 const view = ref<View>('finance')
 
@@ -39,6 +40,7 @@ function returnToLearning() {
     :return-label="projectRequest?.from ?? null"
     @return="returnToLearning"
   />
+  <MediaView v-else-if="view === 'media'" />
   <SettingsView v-else-if="view === 'settings'" />
   <!-- Kept alive so leaving for a linked project (or any other tab) and coming back lands on the same topic. -->
   <KeepAlive>

@@ -1,0 +1,189 @@
+<script setup lang="ts">
+import { computed, onMounted, ref, watch } from 'vue'
+import AddMediaDialog from './AddMediaDialog.vue'
+import MediaFilters from './MediaFilters.vue'
+import { filterItems, sortItems } from './logic'
+import { useMediaStore } from './store'
+import { emptyFilters } from './types'
+import type { MediaItem, MediaTypeKey } from './types'
+
+type Sort = 'name' | 'rating' | 'logDate'
+
+const SORT_LABEL: Record<string, string> = { name: 'Name', rating: 'Rating', logDate: 'Last checked' }
+const ANIMATED_LABEL = { true: 'Animated', false: 'Live action' }
+
+const store = useMediaStore()
+const selectedType = ref<MediaTypeKey | null>(null)
+const sort = ref<Sort>('name')
+const adding = ref(false)
+const selectedId = ref<number | null>(null)
+const notice = ref<string | null>(null)
+
+const info = computed(() => (selectedType.value ? store.typeInfo(selectedType.value) : undefined))
+const items = computed<MediaItem[] | undefined>(() => (selectedType.value ? store.itemsByType[selectedType.value] : undefined))
+
+const filters = computed(() => {
+  const t = selectedType.value
+  return t ? store.filtersByType[t] ?? emptyFilters() : emptyFilters()
+})
+function setFilters(next: ReturnType<typeof emptyFilters>) {
+  if (selectedType.value) store.filtersByType[selectedType.value] = next
+}
+
+const topLevelCount = computed(() => (items.value ?? []).filter((i) => i.parentId === null).length)
+const shown = computed(() => sortItems(filterItems(items.value ?? [], filters.value), sort.value))
+
+const sorts = computed(() => (info.value?.sorts ?? []).filter((s): s is Sort => s in SORT_LABEL))
+
+const hasProgress = computed(() => info.value?.fields.some((f) => f.key === 'currentProgress') ?? false)
+const extraColumns = computed(() =>
+  (info.value?.filters ?? [])
+    .filter((k) => k !== 'status' && k !== 'rating')
+    .slice(0, 2)
+    .map((key) => ({ key, label: info.value?.fields.find((f) => f.key === key)?.label ?? key })),
+)
+
+const showLoading = computed(() => !items.value && store.loading && !store.error)
+const refreshing = computed(() => !!items.value && store.loading)
+
+function stars(rating: number | null): string {
+  if (rating === null) return '—'
+  return '★'.repeat(Math.floor(rating)) + (rating % 1 >= 0.5 ? '½' : '')
+}
+
+function cell(item: MediaItem, key: string): string {
+  const v = (item as unknown as Record<string, unknown>)[key]
+  if (key === 'animated') return typeof v === 'boolean' ? ANIMATED_LABEL[String(v) as 'true' | 'false'] : '—'
+  if (Array.isArray(v)) return v.length ? v.join(', ') : '—'
+  return v === null || v === undefined || v === '' ? '—' : String(v)
+}
+
+function progress(item: MediaItem): string {
+  return `${item.currentProgress ?? '—'} / ${item.total ?? '—'}`
+}
+
+function open(type: MediaTypeKey) {
+  selectedType.value = type
+  notice.value = null
+  store.filtersByType[type] ??= emptyFilters()
+  void store.loadItems(type)
+}
+
+async function start() {
+  await store.loadTypes()
+  if (!selectedType.value && store.types.length) open(store.types[0]!.type)
+}
+
+function retry() {
+  void start().then(() => {
+    if (selectedType.value) void store.loadItems(selectedType.value)
+  })
+}
+
+function refresh() {
+  if (selectedType.value) void store.loadItems(selectedType.value, true)
+}
+
+function onCreated(item: MediaItem) {
+  adding.value = false
+  selectedId.value = item.id
+  notice.value = 'The rest is filled in by the next weekly update.'
+}
+
+watch(sorts, (s) => {
+  if (s.length && !s.includes(sort.value)) sort.value = s[0]!
+})
+
+onMounted(start)
+</script>
+
+<template>
+  <div class="media-wrap">
+    <p class="fin-kicker">Media</p>
+    <h1 class="fin-title">Media</h1>
+
+    <div v-if="store.types.length" class="media-types">
+      <button
+        v-for="t in store.types"
+        :key="t.type"
+        class="btn"
+        :class="t.type === selectedType ? 'btn-primary' : 'btn-secondary'"
+        @click="open(t.type)"
+      >
+        {{ t.label }}
+      </button>
+    </div>
+
+    <p v-if="store.error" class="media-error">
+      {{ store.error }}
+      <button class="btn btn-secondary" @click="retry">Retry</button>
+    </p>
+    <p v-else-if="notice" class="media-notice">{{ notice }}</p>
+
+    <template v-if="info && items">
+      <MediaFilters :info="info" :items="items" :model-value="filters" @update:model-value="setFilters" />
+
+      <div class="media-bar">
+        <span class="media-count">{{ shown.length }} of {{ topLevelCount }}</span>
+        <span v-if="refreshing" class="media-hint">Refreshing…</span>
+        <div class="field media-sort">
+          <label for="media-sort">Sort</label>
+          <select id="media-sort" class="input" v-model="sort">
+            <option v-for="s in sorts" :key="s" :value="s">{{ SORT_LABEL[s] }}</option>
+          </select>
+        </div>
+        <button class="btn btn-secondary" :disabled="store.loading" @click="refresh">Refresh</button>
+        <button class="btn btn-primary" @click="adding = true">+ Add</button>
+      </div>
+
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Name</th>
+            <th>Status</th>
+            <th>Rating</th>
+            <th v-if="hasProgress">Progress</th>
+            <th v-for="c in extraColumns" :key="c.key">{{ c.label }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr
+            v-for="item in shown"
+            :key="item.id"
+            class="media-row"
+            :class="{ selected: item.id === selectedId }"
+            @click="selectedId = item.id"
+          >
+            <td>{{ item.name ?? '—' }}</td>
+            <td>{{ item.status ?? '—' }}</td>
+            <td>{{ stars(item.rating) }}</td>
+            <td v-if="hasProgress">{{ progress(item) }}</td>
+            <td v-for="c in extraColumns" :key="c.key">{{ cell(item, c.key) }}</td>
+          </tr>
+          <tr v-if="!shown.length">
+            <td :colspan="3 + (hasProgress ? 1 : 0) + extraColumns.length" class="media-empty">Nothing matches.</td>
+          </tr>
+        </tbody>
+      </table>
+    </template>
+    <p v-else-if="showLoading" class="media-hint">{{ store.waking ? 'Waking Homebase up…' : 'Loading…' }}</p>
+
+    <AddMediaDialog v-if="adding && info" :info="info" @close="adding = false" @created="onCreated" />
+  </div>
+</template>
+
+<style scoped>
+.fin-kicker { font-family: var(--font-body); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--color-accent-700); margin: 0 0 var(--space-2); }
+.fin-title { font-family: var(--font-heading); font-weight: 400; font-size: clamp(28px, 3.4vw, 44px); margin: 0 0 var(--space-6); }
+.media-wrap { max-width: 1180px; margin: 0 auto; padding: var(--space-8) var(--space-6) var(--space-9); }
+.media-types { display: flex; gap: var(--space-2); flex-wrap: wrap; margin-bottom: var(--space-5); }
+.media-bar { display: flex; align-items: flex-end; gap: var(--space-4); margin-bottom: var(--space-3); }
+.media-count { font-size: 14px; color: var(--color-neutral-600); margin-right: auto; align-self: center; }
+.media-sort { width: 160px; }
+.media-hint { font-size: 13px; color: var(--color-neutral-500); align-self: center; }
+.media-error { color: var(--color-accent-2-700); display: flex; align-items: center; gap: var(--space-3); }
+.media-notice { color: var(--color-accent-700); font-size: 13px; }
+.media-row { cursor: pointer; }
+.media-row.selected { background: color-mix(in srgb, var(--color-accent) 10%, transparent); }
+.media-empty { text-align: center; color: var(--color-neutral-500); }
+</style>
