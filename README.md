@@ -18,6 +18,9 @@ Flutter app covers much of the same ground on a phone.
   board of tasks with priorities and subtasks.
 - **Learning Path**: fields → specialisations → nested topics with 1–5 confidence ratings,
   prerequisites, logs, learning resources and links to projects (which open that project's board).
+- **Media**: browse the 8 media types (from the backend's `/media/types`) with search, filters, sort
+  and an "N of M" count; add an item by link, ISBN or name; edit its fields, rating and progress;
+  mark a series Caught Up; delete an item.
 - **Settings**: choose which API the app calls (local or production URL); manage the transaction
   tag rules (SQL `UPDATE` statements), re-apply them to every transaction, and import a whole rules
   script at once.
@@ -35,6 +38,7 @@ src/
   finance/      Budget, Net Worth, Investment tabs
   projects/     project tracker
   learning/     learning path (fields, specialisations, topic drawer, resources)
+  media/        media list, filters, detail drawer, add/edit dialogs, tests
   settings/     API environment switch, tag rules
   assets/       design-system.css (shared styles)
 ```
@@ -66,12 +70,13 @@ from localhost (the dev server or `npm run preview` both do).
 npm run build      # type-check (vue-tsc) and production build into dist/
 npm run preview    # serve the built dist/ locally
 npm run type-check # type-check only
+npm test           # run the Vitest suite once
 ```
 
 ## Tests
 
-There are no automated tests or linter in this repo yet. `npm run build` runs the TypeScript
-type-check (`vue-tsc`), which is the only automated check.
+Unit tests use Vitest and currently cover the Media tab (`src/media/__tests__/`). Run them with
+`npm test`. There is no linter. `npm run build` also runs the TypeScript type-check (`vue-tsc`).
 
 ## Known limitations
 
@@ -84,3 +89,5 @@ type-check (`vue-tsc`), which is the only automated check.
 - Saving or deleting a single tag rule in Settings doesn't re-apply the rules to existing
   transactions; press re-apply afterwards (importing a rules script does re-apply).
 - It is not set up to be deployed anywhere other than localhost (see the CORS note above).
+- The Media tab needs the Homebase backend with the `/media/types` endpoint; media items added here
+  are filled in by the weekly update.
