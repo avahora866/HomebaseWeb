@@ -99,6 +99,8 @@ describe('buildPatch', () => {
   it('compares labels as sets', () => expect(buildPatch(original, { ...same(), tags: ['b', 'a'] }, fields)).toEqual({}))
   it('sends an emptied label list as []', () => expect(buildPatch(original, { ...same(), tags: [] }, fields)).toEqual({ tags: [] }))
   it('ignores keys not in fields', () => expect(buildPatch(original, { ...same(), logDate: '2025-01-01' }, fields)).toEqual({}))
+  it('skips fields absent from edited', () => expect(buildPatch(original, {}, fields)).toEqual({}))
+  it('skips unparseable numbers', () => expect(buildPatch(original, { ...same(), total: 'abc' }, fields)).toEqual({}))
   it('converts number strings', () => expect(buildPatch(original, { ...same(), total: '12' }, fields)).toEqual({ total: 12 }))
 })
 

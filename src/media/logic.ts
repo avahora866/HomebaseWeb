@@ -74,6 +74,7 @@ export function buildPatch(
   const patch: Record<string, unknown> = {}
   const orig = original as unknown as Record<string, unknown>
   for (const { key, input } of fields) {
+    if (!(key in edited)) continue
     const before = orig[key]
     const after = edited[key]
     if (input === 'labels') {
@@ -83,7 +84,9 @@ export function buildPatch(
       const next = isBlank(after) ? null : after
       if ((before ?? null) !== next) patch[key] = next
     } else {
-      const next = isBlank(after) ? null : input === 'number' || input === 'rating' ? Number(after) : after
+      const numeric = input === 'number' || input === 'rating'
+      if (numeric && !isBlank(after) && !Number.isFinite(Number(after))) continue
+      const next = isBlank(after) ? null : numeric ? Number(after) : after
       const prev = isBlank(before) ? null : before
       if (prev !== next) patch[key] = next
     }
