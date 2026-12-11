@@ -1,0 +1,101 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createMediaStore, type MediaApi } from '../store'
+import type { MediaItem, MediaTypeKey } from '../types'
+
+function item(id: number, mediaType: MediaTypeKey = 'FANFICTION', name = `n${id}`): MediaItem {
+  return { id, mediaType, name } as MediaItem
+}
+
+function fakeApi(over: Partial<MediaApi> = {}): MediaApi {
+  return {
+    getMediaTypes: vi.fn().mockResolvedValue([]),
+    listItems: vi.fn().mockResolvedValue([]),
+    ...over,
+  }
+}
+
+function deferred<T>() {
+  let resolve!: (v: T) => void
+  let reject!: (e: unknown) => void
+  const promise = new Promise<T>((res, rej) => { resolve = res; reject = rej })
+  return { promise, resolve, reject }
+}
+
+describe('media store', () => {
+  beforeEach(() => { vi.useFakeTimers() })
+  afterEach(() => { vi.useRealTimers() })
+
+  it('loadTypes loads once', async () => {
+    const api = fakeApi({ getMediaTypes: vi.fn().mockResolvedValue([{ type: 'MOVIE' }]) })
+    const store = createMediaStore(api)
+    await store.loadTypes()
+    await store.loadTypes()
+    expect(api.getMediaTypes).toHaveBeenCalledTimes(1)
+    expect(store.typeInfo('MOVIE')?.type).toBe('MOVIE')
+    expect(store.typeInfo('MANGA')).toBeUndefined()
+  })
+
+  it('loadItems caches unless forced', async () => {
+    const api = fakeApi({ listItems: vi.fn().mockResolvedValue([item(1)]) })
+    const store = createMediaStore(api)
+    await store.loadItems('FANFICTION')
+    await store.loadItems('FANFICTION')
+    expect(api.listItems).toHaveBeenCalledTimes(1)
+    await store.loadItems('FANFICTION', true)
+    expect(api.listItems).toHaveBeenCalledTimes(2)
+    expect(store.itemsByType.FANFICTION).toEqual([item(1)])
+  })
+
+  it('sets waking after 5s of a pending request and clears it on settle', async () => {
+    const d = deferred<MediaItem[]>()
+    const store = createMediaStore(fakeApi({ listItems: vi.fn().mockReturnValue(d.promise) }))
+    const p = store.loadItems('MOVIE')
+    expect(store.loading).toBe(true)
+    await vi.advanceTimersByTimeAsync(4999)
+    expect(store.waking).toBe(false)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(store.waking).toBe(true)
+    d.resolve([item(1, 'MOVIE')])
+    await p
+    expect(store.waking).toBe(false)
+    expect(store.loading).toBe(false)
+  })
+
+  it('ignores a stale response for the same type', async () => {
+    const slow = deferred<MediaItem[]>()
+    const fast = deferred<MediaItem[]>()
+    const listItems = vi.fn().mockReturnValueOnce(slow.promise).mockReturnValueOnce(fast.promise)
+    const store = createMediaStore(fakeApi({ listItems }))
+    const first = store.loadItems('FANFICTION')
+    const second = store.loadItems('FANFICTION', true)
+    fast.resolve([item(2)])
+    await second
+    slow.resolve([item(1)])
+    await first
+    expect(store.itemsByType.FANFICTION).toEqual([item(2)])
+    expect(store.loading).toBe(false)
+  })
+
+  it('sets error and keeps the cache on failure', async () => {
+    const listItems = vi.fn().mockResolvedValueOnce([item(1)]).mockRejectedValueOnce(new Error('boom'))
+    const store = createMediaStore(fakeApi({ listItems }))
+    await store.loadItems('FANFICTION')
+    await store.loadItems('FANFICTION', true)
+    expect(store.error).toBe('boom')
+    expect(store.itemsByType.FANFICTION).toEqual([item(1)])
+    expect(store.loading).toBe(false)
+    expect(store.waking).toBe(false)
+  })
+
+  it('replaceItem, removeItem and addItem edit the right list', () => {
+    const store = createMediaStore(fakeApi())
+    store.addItem(item(1))
+    store.addItem(item(2))
+    store.addItem(item(3, 'MOVIE'))
+    store.replaceItem(item(2, 'FANFICTION', 'changed'))
+    expect(store.itemsByType.FANFICTION?.map((i) => i.name)).toEqual(['n1', 'changed'])
+    store.removeItem('FANFICTION', 1)
+    expect(store.itemsByType.FANFICTION?.map((i) => i.id)).toEqual([2])
+    expect(store.itemsByType.MOVIE?.map((i) => i.id)).toEqual([3])
+  })
+})
