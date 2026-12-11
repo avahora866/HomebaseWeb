@@ -17,8 +17,11 @@ const parent = ref<MediaItem | null>(null)
 const loading = ref(false)
 const error = ref<string | null>(null)
 const editing = ref(false)
-const saving = ref<Record<string, boolean>>({})
+const quickSaving = ref(false)
 const busy = ref(false)
+/** Quick saves, caught-up and delete run one at a time, so a late response can't overwrite a newer change. */
+const locked = computed(() => quickSaving.value || busy.value)
+let saveToken = 0
 let loadSeq = 0
 let lastId = props.id
 
@@ -43,7 +46,8 @@ watch(
     item.value = null
     parent.value = null
     editing.value = false
-    saving.value = {}
+    quickSaving.value = false
+    saveToken++
     void load(id)
   },
   { immediate: true },
@@ -66,13 +70,14 @@ function text(f: FieldInfo): string {
 }
 
 /** Apply a change at once, send it, and put the old value back if the server refuses. */
-async function quickSave(control: string, patch: Record<string, unknown>) {
+async function quickSave(patch: Record<string, unknown>) {
   const current = item.value
-  if (!current || saving.value[control]) return
+  if (!current || locked.value) return
   const previous = Object.fromEntries(Object.keys(patch).map((k) => [k, (current as unknown as Record<string, unknown>)[k]]))
   const id = current.id
   item.value = { ...current, ...patch }
-  saving.value[control] = true
+  quickSaving.value = true
+  const token = ++saveToken
   error.value = null
   try {
     const updated = await patchItem(id, patch)
@@ -82,14 +87,14 @@ async function quickSave(control: string, patch: Record<string, unknown>) {
     if (item.value?.id === id) item.value = { ...item.value, ...previous }
     error.value = e instanceof Error ? e.message : 'Failed to save'
   } finally {
-    saving.value[control] = false
+    if (token === saveToken) quickSaving.value = false
   }
 }
 
-const setStatus = (e: Event) => quickSave('status', { status: (e.target as HTMLSelectElement).value })
-const setRating = (rating: number | null) => quickSave('rating', { rating })
+const setStatus = (e: Event) => quickSave({ status: (e.target as HTMLSelectElement).value })
+const setRating = (rating: number | null) => quickSave({ rating })
 const stepProgress = (delta: number) =>
-  quickSave('currentProgress', { currentProgress: nextProgress(item.value?.currentProgress ?? null, delta) })
+  quickSave({ currentProgress: nextProgress(item.value?.currentProgress ?? null, delta) })
 function typeProgress(e: Event) {
   const input = e.target as HTMLInputElement
   const n = Math.floor(Number(input.value))
@@ -97,10 +102,11 @@ function typeProgress(e: Event) {
     input.value = String(item.value?.currentProgress ?? '')
     return
   }
-  void quickSave('currentProgress', { currentProgress: n })
+  void quickSave({ currentProgress: n })
 }
 
 async function run(action: () => Promise<void>, failure: string) {
+  if (locked.value) return
   busy.value = true
   error.value = null
   try {
@@ -174,7 +180,7 @@ function onEdited(updated: MediaItem) {
           <template v-for="f in shownFields" :key="f.key">
             <dt>{{ f.label }}</dt>
             <dd v-if="f.key === 'status' && info.statuses.length">
-              <select class="input" :value="item.status ?? ''" :disabled="saving.status" @change="setStatus">
+              <select class="input" :value="item.status ?? ''" :disabled="locked" @change="setStatus">
                 <option v-if="item.status === null" value="" disabled>—</option>
                 <option v-for="s in info.statuses" :key="s" :value="s">{{ s }}</option>
               </select>
@@ -183,17 +189,17 @@ function onEdited(updated: MediaItem) {
               <RatingStars
                 :model-value="item.rating"
                 :whole-stars-only="info.wholeStarsOnly"
-                :disabled="saving.rating"
+                :disabled="locked"
                 @update:model-value="setRating"
               />
             </dd>
             <dd v-else-if="f.key === 'currentProgress' && hasProgress" class="md-progress">
-              <button class="btn btn-secondary" :disabled="saving.currentProgress" aria-label="Decrease progress" @click="stepProgress(-1)">−</button>
+              <button class="btn btn-secondary" :disabled="locked" aria-label="Decrease progress" @click="stepProgress(-1)">−</button>
               <input
                 class="input md-progress-input" type="number" min="0" step="1"
-                :value="item.currentProgress ?? ''" :disabled="saving.currentProgress" @change="typeProgress"
+                :value="item.currentProgress ?? ''" :disabled="locked" @change="typeProgress"
               />
-              <button class="btn btn-secondary" :disabled="saving.currentProgress" aria-label="Increase progress" @click="stepProgress(1)">+</button>
+              <button class="btn btn-secondary" :disabled="locked" aria-label="Increase progress" @click="stepProgress(1)">+</button>
               <span v-if="item.total !== null" class="md-total">/ {{ item.total }}</span>
             </dd>
             <dd v-else-if="f.input === 'url' && !isEmpty(valueOf(f.key))">
@@ -221,9 +227,9 @@ function onEdited(updated: MediaItem) {
         </div>
 
         <div class="md-foot">
-          <button v-if="info.hasCaughtUp" class="btn btn-secondary" :disabled="busy" @click="caughtUp">Caught up</button>
-          <button class="btn btn-secondary" :disabled="busy" @click="editing = true">Edit</button>
-          <button class="btn btn-ghost md-delete" :disabled="busy" @click="remove">Delete</button>
+          <button v-if="info.hasCaughtUp" class="btn btn-secondary" :disabled="locked" @click="caughtUp">Caught up</button>
+          <button class="btn btn-secondary" :disabled="locked" @click="editing = true">Edit</button>
+          <button class="btn btn-ghost md-delete" :disabled="locked" @click="remove">Delete</button>
         </div>
       </template>
       <p v-else-if="loading" class="md-muted">Loading…</p>
