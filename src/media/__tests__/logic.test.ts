@@ -1,0 +1,130 @@
+import { describe, expect, it } from 'vitest'
+import { buildPatch, filterItems, labelOptions, nextProgress, ratingSteps, sortItems, withItem } from '../logic'
+import { emptyFilters, type FieldInfo, type MediaItem } from '../types'
+
+let nextId = 1
+function item(overrides: Partial<MediaItem> = {}): MediaItem {
+  return {
+    id: nextId++, mediaType: 'FANFICTION', name: 'Untitled', status: null, publicationStatus: null,
+    rating: null, summary: null, link: null, comickLink: null, imdb: null, isbn: null, publisher: null,
+    total: null, currentProgress: null, lengthMinutes: null, animated: null, kind: null, parentId: null,
+    lastUpdated: null, logDate: null, authors: [], fandoms: [], tags: [], genres: [], series: [],
+    formats: [], children: null, ...overrides,
+  }
+}
+
+describe('filterItems', () => {
+  it('hides children', () => {
+    const top = item(), child = item({ parentId: top.id })
+    expect(filterItems([top, child], emptyFilters())).toEqual([top])
+  })
+  it('searches names case-insensitively', () => {
+    const a = item({ name: "The Dragon's Fic" }), b = item({ name: 'Other' }), c = item({ name: null })
+    expect(filterItems([a, b, c], { ...emptyFilters(), search: 'dragon' })).toEqual([a])
+  })
+  it('matches any selected option', () => {
+    const a = item({ status: 'Caught Up' }), b = item({ status: 'Updated' }), c = item({ status: 'TBR' })
+    const f = { ...emptyFilters(), options: { status: ['Caught Up', 'Updated'] } }
+    expect(filterItems([a, b, c], f)).toEqual([a, b])
+  })
+  it('matches any selected label', () => {
+    const a = item({ fandoms: ['Bleach', 'Naruto'] }), b = item({ fandoms: [] }), c = item({ fandoms: null })
+    const f = { ...emptyFilters(), labels: { fandoms: ['Naruto'] } }
+    expect(filterItems([a, b, c], f)).toEqual([a])
+  })
+  it('filters by minimum rating', () => {
+    const items = [3.5, 4, 4.5, null].map(rating => item({ rating }))
+    expect(filterItems(items, { ...emptyFilters(), minRating: 4 })).toEqual([items[1], items[2]])
+  })
+  it('keeps only unrated for unrated', () => {
+    const items = [3.5, null].map(rating => item({ rating }))
+    expect(filterItems(items, { ...emptyFilters(), minRating: 'unrated' })).toEqual([items[1]])
+  })
+  it('filters live action', () => {
+    const a = item({ animated: true }), b = item({ animated: false }), c = item({ animated: null })
+    expect(filterItems([a, b, c], { ...emptyFilters(), animated: 'live' })).toEqual([b])
+    expect(filterItems([a, b, c], { ...emptyFilters(), animated: 'animated' })).toEqual([a])
+  })
+  it('ANDs filters together', () => {
+    const a = item({ status: 'TBR', rating: 5 }), b = item({ status: 'TBR', rating: 2 }), c = item({ status: 'Done', rating: 5 })
+    const f = { ...emptyFilters(), options: { status: ['TBR'] }, minRating: 4 }
+    expect(filterItems([a, b, c], f)).toEqual([a])
+  })
+})
+
+describe('sortItems', () => {
+  it('sorts by name case-insensitively, null last', () => {
+    const items = [item({ name: 'b' }), item({ name: null }), item({ name: 'A' })]
+    expect(sortItems(items, 'name').map(i => i.name)).toEqual(['A', 'b', null])
+  })
+  it('sorts by rating high to low, null last', () => {
+    const items = [item({ rating: 3 }), item({ rating: null }), item({ rating: 5 })]
+    expect(sortItems(items, 'rating').map(i => i.rating)).toEqual([5, 3, null])
+  })
+  it('sorts by logDate newest first, null last', () => {
+    const items = [item({ logDate: '2024-01-01' }), item({ logDate: null }), item({ logDate: '2025-06-01' })]
+    expect(sortItems(items, 'logDate').map(i => i.logDate)).toEqual(['2025-06-01', '2024-01-01', null])
+  })
+  it('does not mutate the input', () => {
+    const items = [item({ name: 'b' }), item({ name: 'a' })]
+    const copy = [...items]
+    sortItems(items, 'name')
+    expect(items).toEqual(copy)
+  })
+})
+
+describe('labelOptions', () => {
+  it('returns distinct sorted top-level labels', () => {
+    const top = item({ fandoms: ['b', 'A'] }), top2 = item({ fandoms: ['b', 'c'] }), nul = item({ fandoms: null })
+    const child = item({ parentId: top.id, fandoms: ['Z'] })
+    expect(labelOptions([top, top2, nul, child], 'fandoms')).toEqual(['A', 'b', 'c'])
+  })
+})
+
+describe('buildPatch', () => {
+  const fields: FieldInfo[] = [
+    { key: 'name', label: 'Name', input: 'text' },
+    { key: 'summary', label: 'Summary', input: 'longtext' },
+    { key: 'rating', label: 'Rating', input: 'rating' },
+    { key: 'tags', label: 'Tags', input: 'labels' },
+    { key: 'total', label: 'Total', input: 'number' },
+  ]
+  const original = item({ name: 'N', summary: 'S', rating: 4, tags: ['a', 'b'], total: 3 })
+  const same = () => ({ name: 'N', summary: 'S', rating: 4, tags: ['a', 'b'], total: 3 })
+
+  it('is empty when unchanged', () => expect(buildPatch(original, same(), fields)).toEqual({}))
+  it('includes a changed name', () => expect(buildPatch(original, { ...same(), name: 'M' }, fields)).toEqual({ name: 'M' }))
+  it('nulls a cleared summary', () => expect(buildPatch(original, { ...same(), summary: '' }, fields)).toEqual({ summary: null }))
+  it('nulls a cleared rating', () => expect(buildPatch(original, { ...same(), rating: null }, fields)).toEqual({ rating: null }))
+  it('compares labels as sets', () => expect(buildPatch(original, { ...same(), tags: ['b', 'a'] }, fields)).toEqual({}))
+  it('sends an emptied label list as []', () => expect(buildPatch(original, { ...same(), tags: [] }, fields)).toEqual({ tags: [] }))
+  it('ignores keys not in fields', () => expect(buildPatch(original, { ...same(), logDate: '2025-01-01' }, fields)).toEqual({}))
+  it('converts number strings', () => expect(buildPatch(original, { ...same(), total: '12' }, fields)).toEqual({ total: 12 }))
+})
+
+describe('ratingSteps', () => {
+  it('whole stars', () => expect(ratingSteps(true)).toEqual([0, 1, 2, 3, 4, 5]))
+  it('half stars', () => {
+    const s = ratingSteps(false)
+    expect(s).toHaveLength(11)
+    expect(s).toContain(3.5)
+  })
+})
+
+describe('nextProgress', () => {
+  it('handles null, floor and increment', () => {
+    expect(nextProgress(null, 1)).toBe(1)
+    expect(nextProgress(0, -1)).toBe(0)
+    expect(nextProgress(12, 1)).toBe(13)
+  })
+})
+
+describe('withItem', () => {
+  it('replaces by id, keeping order', () => {
+    const a = item({ name: 'a' }), b = item({ name: 'b' })
+    const updated = { ...b, name: 'B2' }
+    const out = withItem([a, b], updated)
+    expect(out).toEqual([a, updated])
+    expect(out).not.toBe([a, b])
+  })
+})
