@@ -66,6 +66,7 @@ function open(type: MediaTypeKey) {
   selectedType.value = type
   notice.value = null
   store.filtersByType[type] ??= emptyFilters()
+  if (store.itemsByType[type]) store.clearError()
   void store.loadItems(type)
 }
 
@@ -76,7 +77,7 @@ async function start() {
 
 function retry() {
   void start().then(() => {
-    if (selectedType.value) void store.loadItems(selectedType.value)
+    if (selectedType.value) void store.loadItems(selectedType.value, true)
   })
 }
 

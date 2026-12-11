@@ -128,4 +128,31 @@ describe('media store', () => {
     await store.loadTypes()
     expect(store.error).toBeNull()
   })
+
+  it('loadTypes sets loading, then waking after 5s, and clears both on success', async () => {
+    const d = deferred<never[]>()
+    const store = createMediaStore(fakeApi({ getMediaTypes: vi.fn().mockReturnValue(d.promise) }))
+    const p = store.loadTypes()
+    expect(store.loading).toBe(true)
+    expect(store.waking).toBe(false)
+    vi.advanceTimersByTime(5000)
+    expect(store.waking).toBe(true)
+    d.resolve([])
+    await p
+    expect(store.loading).toBe(false)
+    expect(store.waking).toBe(false)
+  })
+
+  it('loadTypes clears loading and waking on failure and sets the error', async () => {
+    const d = deferred<never[]>()
+    const store = createMediaStore(fakeApi({ getMediaTypes: vi.fn().mockReturnValue(d.promise) }))
+    const p = store.loadTypes()
+    vi.advanceTimersByTime(5000)
+    expect(store.waking).toBe(true)
+    d.reject(new Error('down'))
+    await p
+    expect(store.loading).toBe(false)
+    expect(store.waking).toBe(false)
+    expect(store.error).toBe('down')
+  })
 })

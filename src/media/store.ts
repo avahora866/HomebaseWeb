@@ -29,37 +29,51 @@ export function createMediaStore(api: MediaApi = realApi) {
   let pending = 0
   let typesLoaded = false
 
-  async function loadTypes(): Promise<void> {
-    if (typesLoaded) return
-    try {
-      state.types = await api.getMediaTypes()
-      typesLoaded = true
-      state.error = null
-    } catch (e) {
-      state.error = e instanceof Error ? e.message : String(e)
-    }
-  }
-
-  async function loadItems(type: MediaTypeKey, force = false): Promise<void> {
-    if (state.itemsByType[type] && !force) return
-    const seq = (latestRequest[type] ?? 0) + 1
-    latestRequest[type] = seq
+  function beginRequest(): () => void {
     pending++
     state.loading = true
-    state.error = null
     const timer = setTimeout(() => { state.waking = true }, WAKING_DELAY_MS)
-    try {
-      const items = await api.listItems(type)
-      if (latestRequest[type] === seq) state.itemsByType[type] = items
-    } catch (e) {
-      if (latestRequest[type] === seq) state.error = e instanceof Error ? e.message : String(e)
-    } finally {
+    return () => {
       clearTimeout(timer)
       pending--
       if (pending === 0) {
         state.loading = false
         state.waking = false
       }
+    }
+  }
+
+  async function loadTypes(): Promise<void> {
+    if (typesLoaded) return
+    const end = beginRequest()
+    try {
+      state.types = await api.getMediaTypes()
+      typesLoaded = true
+      state.error = null
+    } catch (e) {
+      state.error = e instanceof Error ? e.message : String(e)
+    } finally {
+      end()
+    }
+  }
+
+  function clearError(): void {
+    state.error = null
+  }
+
+  async function loadItems(type: MediaTypeKey, force = false): Promise<void> {
+    if (state.itemsByType[type] && !force) return
+    const seq = (latestRequest[type] ?? 0) + 1
+    latestRequest[type] = seq
+    const end = beginRequest()
+    state.error = null
+    try {
+      const items = await api.listItems(type)
+      if (latestRequest[type] === seq) state.itemsByType[type] = items
+    } catch (e) {
+      if (latestRequest[type] === seq) state.error = e instanceof Error ? e.message : String(e)
+    } finally {
+      end()
     }
   }
 
@@ -82,7 +96,7 @@ export function createMediaStore(api: MediaApi = realApi) {
     return state.types.find((t) => t.type === type)
   }
 
-  return Object.assign(state, { loadTypes, loadItems, replaceItem, removeItem, addItem, typeInfo })
+  return Object.assign(state, { loadTypes, loadItems, clearError, replaceItem, removeItem, addItem, typeInfo })
 }
 
 let defaultStore: ReturnType<typeof createMediaStore> | undefined
