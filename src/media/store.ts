@@ -34,6 +34,7 @@ export function createMediaStore(api: MediaApi = realApi) {
     try {
       state.types = await api.getMediaTypes()
       typesLoaded = true
+      state.error = null
     } catch (e) {
       state.error = e instanceof Error ? e.message : String(e)
     }
@@ -74,7 +75,7 @@ export function createMediaStore(api: MediaApi = realApi) {
 
   function addItem(item: MediaItem): void {
     const list = state.itemsByType[item.mediaType]
-    state.itemsByType[item.mediaType] = list ? [...list, item] : [item]
+    if (list) state.itemsByType[item.mediaType] = [...list, item]
   }
 
   function typeInfo(type: MediaTypeKey): MediaTypeInfo | undefined {

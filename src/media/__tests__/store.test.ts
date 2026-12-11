@@ -87,15 +87,45 @@ describe('media store', () => {
     expect(store.waking).toBe(false)
   })
 
-  it('replaceItem, removeItem and addItem edit the right list', () => {
+  it('replaceItem, removeItem and addItem edit the right list', async () => {
+    const listItems = vi.fn(async (type: MediaTypeKey) =>
+      type === 'MOVIE' ? [item(3, 'MOVIE')] : [item(1), item(2)])
+    const store = createMediaStore(fakeApi({ listItems }))
+    await store.loadItems('FANFICTION')
+    await store.loadItems('MOVIE')
+    store.addItem(item(4))
+    store.replaceItem(item(2, 'FANFICTION', 'changed'))
+    expect(store.itemsByType.FANFICTION?.map((i) => i.name)).toEqual(['n1', 'changed', 'n4'])
+    store.removeItem('FANFICTION', 1)
+    expect(store.itemsByType.FANFICTION?.map((i) => i.id)).toEqual([2, 4])
+    expect(store.itemsByType.MOVIE?.map((i) => i.id)).toEqual([3])
+  })
+
+  it('addItem on an uncached type leaves it uncached', () => {
     const store = createMediaStore(fakeApi())
     store.addItem(item(1))
-    store.addItem(item(2))
-    store.addItem(item(3, 'MOVIE'))
-    store.replaceItem(item(2, 'FANFICTION', 'changed'))
-    expect(store.itemsByType.FANFICTION?.map((i) => i.name)).toEqual(['n1', 'changed'])
-    store.removeItem('FANFICTION', 1)
-    expect(store.itemsByType.FANFICTION?.map((i) => i.id)).toEqual([2])
-    expect(store.itemsByType.MOVIE?.map((i) => i.id)).toEqual([3])
+    expect(store.itemsByType.FANFICTION).toBeUndefined()
+  })
+
+  it('keeps each type\'s list separate when responses interleave', async () => {
+    const fan = deferred<MediaItem[]>()
+    const listItems = vi.fn((type: MediaTypeKey) =>
+      type === 'FANFICTION' ? fan.promise : Promise.resolve([item(9, 'MOVIE')]))
+    const store = createMediaStore(fakeApi({ listItems }))
+    const first = store.loadItems('FANFICTION')
+    await store.loadItems('MOVIE')
+    fan.resolve([item(1)])
+    await first
+    expect(store.itemsByType.FANFICTION).toEqual([item(1)])
+    expect(store.itemsByType.MOVIE).toEqual([item(9, 'MOVIE')])
+  })
+
+  it('a successful loadTypes clears an earlier error', async () => {
+    const getMediaTypes = vi.fn().mockRejectedValueOnce(new Error('down')).mockResolvedValueOnce([])
+    const store = createMediaStore(fakeApi({ getMediaTypes }))
+    await store.loadTypes()
+    expect(store.error).toBe('down')
+    await store.loadTypes()
+    expect(store.error).toBeNull()
   })
 })
