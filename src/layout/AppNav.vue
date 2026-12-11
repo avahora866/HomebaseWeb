@@ -6,10 +6,10 @@ const emit = defineEmits<{ navigate: [view: 'finance' | 'projects' | 'research' 
 <template>
   <div class="app-nav">
     <span class="brand">
-      <svg class="brand-mark" viewBox="0 0 56 39" aria-hidden="true">
-        <rect x="14" y="0" width="28" height="8" fill="currentColor" />
-        <rect x="7" y="13" width="42" height="8" fill="currentColor" />
-        <rect x="0" y="26" width="56" height="13" fill="#178a4f" />
+      <svg class="brand-mark" viewBox="0 0 120 84" aria-hidden="true">
+        <rect x="30" y="0" width="60" height="18" fill="currentColor" />
+        <rect x="15" y="28" width="90" height="18" fill="currentColor" />
+        <rect x="0" y="56" width="120" height="28" fill="#178a4f" />
       </svg>
       Homebase
     </span>
