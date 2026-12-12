@@ -128,6 +128,7 @@ function pickAnimated(v: MediaFilters['animated']) {
       :key="g.key"
       :label="g.label"
       :summary="filterSummary(selected('options', g.key))"
+      :active="selected('options', g.key).length > 0"
       :open="openKey === g.key"
       @toggle="toggleOpen(g.key)"
       @close="close(g.key)"
@@ -143,12 +144,13 @@ function pickAnimated(v: MediaFilters['animated']) {
       :key="g.key"
       :label="g.label"
       :summary="g.options.length ? filterSummary(selected('labels', g.key)) : 'None yet'"
+      :active="selected('labels', g.key).length > 0"
       :disabled="!g.options.length"
       :open="openKey === g.key && g.options.length > 0"
       @toggle="toggleOpen(g.key)"
       @close="close(g.key)"
     >
-      <input v-model="query" class="input mf-query" :placeholder="`Search ${g.label.toLowerCase()}…`" autofocus />
+      <input v-model="query" class="input mf-query" :placeholder="`Search ${g.label.toLowerCase()}…`" />
       <div class="mf-list">
         <label v-for="o in matchOptions(g.options, query)" :key="o" class="mf-check">
           <input type="checkbox" :checked="selected('labels', g.key).includes(o)" @change="onChecked('labels', g.key, o, $event)" />
@@ -162,6 +164,7 @@ function pickAnimated(v: MediaFilters['animated']) {
       v-if="hasRating"
       label="Rating"
       :summary="ratingSummary"
+      :active="modelValue.minRating != null"
       :open="openKey === 'rating'"
       @toggle="toggleOpen('rating')"
       @close="close('rating')"
@@ -182,6 +185,7 @@ function pickAnimated(v: MediaFilters['animated']) {
       v-if="hasAnimated"
       label="Animation"
       :summary="animatedSummary"
+      :active="modelValue.animated != null"
       :open="openKey === 'animated'"
       @toggle="toggleOpen('animated')"
       @close="close('animated')"

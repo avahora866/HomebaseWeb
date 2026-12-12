@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { onBeforeUnmount, ref, watch } from 'vue'
+import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
 
-const props = defineProps<{ label: string; summary: string; open: boolean; disabled?: boolean }>()
+const props = defineProps<{ label: string; summary: string; open: boolean; disabled?: boolean; active?: boolean }>()
 const emit = defineEmits<{ toggle: []; close: [] }>()
 
 const root = ref<HTMLElement | null>(null)
@@ -24,6 +24,15 @@ function listen(on: boolean) {
 }
 
 watch(() => props.open, listen, { immediate: true })
+// Focus the first text box (the search) when the popover opens.
+watch(
+  () => props.open,
+  async (on) => {
+    if (!on) return
+    await nextTick()
+    root.value?.querySelector<HTMLInputElement>('.fd-pop input[type="text"], .fd-pop input:not([type])')?.focus()
+  },
+)
 onBeforeUnmount(() => listen(false))
 </script>
 
@@ -32,7 +41,7 @@ onBeforeUnmount(() => listen(false))
     <button
       type="button"
       class="input fd-button"
-      :class="{ 'fd-active': summary !== 'Any' && summary !== 'All' }"
+      :class="{ 'fd-active': active }"
       :disabled="disabled"
       :aria-expanded="open"
       @click="emit('toggle')"
