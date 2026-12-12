@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildPatch, deleteConfirmText, displayName, filterItems, labelOptions, nextProgress, ratingSteps, sortItems, starValue, withItem } from '../logic'
+import { buildPatch, deleteConfirmText, displayName, filterItems, filterSummary, matchOptions, labelOptions, nextProgress, ratingSteps, sortItems, starValue, withItem } from '../logic'
 import { emptyFilters, type FieldInfo, type MediaItem } from '../types'
 
 let nextId = 1
@@ -161,5 +161,26 @@ describe('displayName', () => {
     expect(displayName(item({ name: null, link: 'http://x', isbn: '1' }))).toBe('http://x')
     expect(displayName(item({ name: null, link: null, isbn: '978' }))).toBe('978')
     expect(displayName(item({ name: null }))).toBeNull()
+  })
+})
+
+describe('filterSummary', () => {
+  it('says Any, the value, or how many', () => {
+    expect(filterSummary([])).toBe('Any')
+    expect(filterSummary(['Naruto'])).toBe('Naruto')
+    expect(filterSummary(['A', 'B'])).toBe('2 selected')
+  })
+})
+
+describe('matchOptions', () => {
+  const opts = ['Naruto', 'Bleach', 'One Piece']
+  it('returns everything for a blank query', () => {
+    expect(matchOptions(opts, '')).toEqual(opts)
+    expect(matchOptions(opts, '  ')).toEqual(opts)
+  })
+  it('matches any part of a name, ignoring case, in order', () => {
+    expect(matchOptions(opts, 'nar')).toEqual(['Naruto'])
+    expect(matchOptions(opts, 'E')).toEqual(['Bleach', 'One Piece'])
+    expect(matchOptions(opts, 'zzz')).toEqual([])
   })
 })

@@ -124,3 +124,17 @@ export function deleteConfirmText(item: MediaItem, childKind: string | null): st
   const kind = childKind.toLowerCase()
   return `${base} Its ${count} ${count === 1 ? kind : `${kind}s`} will be deleted too.`
 }
+
+/** One-line summary of a multi-select filter: "Any", the single value, or "N selected". */
+export function filterSummary(selected: string[]): string {
+  if (selected.length === 0) return 'Any'
+  if (selected.length === 1) return selected[0] as string
+  return `${selected.length} selected`
+}
+
+/** Options containing the query anywhere, ignoring case; all of them when the query is blank. */
+export function matchOptions(options: string[], query: string): string[] {
+  const q = query.trim().toLowerCase()
+  if (!q) return options
+  return options.filter((o) => o.toLowerCase().includes(q))
+}
