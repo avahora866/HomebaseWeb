@@ -163,7 +163,7 @@ export function runSummary(run: UpdateRun, labels: Record<string, string>, now =
     case 'in_progress':
       return `${who} · running since ${at(run.startedAt)}`
     default: {
-      const word = run.conclusion === 'success' ? 'finished' : run.conclusion === 'failure' ? 'failed' : run.conclusion ?? 'finished'
+      const word = !run.conclusion || run.conclusion === 'success' ? 'finished' : run.conclusion === 'failure' ? 'failed' : run.conclusion.replace(/_/g, ' ')
       return `${who} · ${word} ${at(run.finishedAt)}`
     }
   }

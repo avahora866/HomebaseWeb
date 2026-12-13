@@ -29,22 +29,26 @@ watch(
 const labels = computed(() => Object.fromEntries(props.types.map((t) => [t.type, t.label])))
 const active = computed(() => !!run.value && isRunActive(run.value))
 const summary = computed(() => (run.value ? runSummary(run.value, labels.value) : ''))
-const failed = computed(() => run.value?.status === 'completed' && run.value.conclusion !== 'success')
+const failed = computed(() => run.value?.status === 'completed' && !!run.value.conclusion && run.value.conclusion !== 'success')
 
 function schedule() {
   if (timer) clearTimeout(timer)
   timer = alive && active.value ? setTimeout(() => void refresh(), POLL_MS) : null
 }
 
-async function refresh() {
+const loaded = ref(false)
+
+/** `keepError`: a failed start's explanation stays visible after this refresh. */
+async function refresh(keepError = false) {
   const wasActive = active.value
   try {
     run.value = await getLatestUpdateRun()
-    error.value = null
+    if (!keepError) error.value = null
     if (wasActive && run.value.status === 'completed') emit('completed', run.value.type)
   } catch (e) {
-    error.value = (e as Error).message
+    if (!keepError) error.value = (e as Error).message
   }
+  loaded.value = true
   schedule()
 }
 
@@ -55,8 +59,8 @@ async function start() {
     run.value = await startUpdateRun(choice.value === 'ALL' ? null : choice.value)
   } catch (e) {
     error.value = (e as Error).message
-    // A 409 means something is already running: show it.
-    void refresh()
+    // A 409 means something is already running: show it, keeping the explanation.
+    void refresh(true)
   } finally {
     starting.value = false
   }
@@ -77,7 +81,7 @@ onBeforeUnmount(() => {
       <option value="ALL">All types</option>
       <option v-for="t in types" :key="t.type" :value="t.type">{{ t.label }}</option>
     </select>
-    <button class="btn btn-secondary" :disabled="starting || active" @click="start">
+    <button class="btn btn-secondary" :disabled="!loaded || starting || active" @click="start">
       {{ starting ? 'Starting…' : 'Run update' }}
     </button>
     <span v-if="summary" class="ur-status" :class="{ 'ur-failed': failed, 'ur-active': active }">{{ summary }}</span>

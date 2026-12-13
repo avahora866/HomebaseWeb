@@ -206,6 +206,8 @@ describe('runSummary', () => {
     expect(runSummary(run({ finishedAt: '2026-12-08T02:40:00Z' }), labels, now, 'UTC')).toBe('All types · finished 8 Dec 02:40')
     expect(runSummary(run({ type: null }), labels, now, 'UTC')).toBe('Update · finished 10:42')
     expect(runSummary(run({ status: 'none' }), labels, now, 'UTC')).toBe('No updates run yet')
+    expect(runSummary(run({ conclusion: 'timed_out' }), labels, now, 'UTC')).toBe('All types · timed out 10:42')
+    expect(runSummary(run({ conclusion: null }), labels, now, 'UTC')).toBe('All types · finished 10:42')
   })
 
   it('knows which states are still going', () => {
