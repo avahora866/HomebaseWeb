@@ -3,6 +3,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import AddMediaDialog from './AddMediaDialog.vue'
 import MediaDrawer from './MediaDrawer.vue'
 import MediaFilters from './MediaFilters.vue'
+import UpdateRunPanel from './UpdateRunPanel.vue'
 import { displayName, filterItems, sortItems } from './logic'
 import { useMediaStore } from './store'
 import { emptyFilters } from './types'
@@ -89,6 +90,13 @@ function refresh() {
   if (selectedType.value) void store.loadItems(selectedType.value, true)
 }
 
+/** Reload what a finished update covered, so new chapters show without a manual refresh. */
+function onRunCompleted(type: MediaTypeKey | 'ALL' | null) {
+  for (const t of Object.keys(store.itemsByType) as MediaTypeKey[]) {
+    if (type === null || type === 'ALL' || type === t) void store.loadItems(t, true)
+  }
+}
+
 function onCreated(item: MediaItem) {
   adding.value = false
   selectedId.value = item.id
@@ -122,6 +130,8 @@ onMounted(start)
         {{ t.label }}
       </button>
     </div>
+
+    <UpdateRunPanel v-if="store.types.length" :types="store.types" :selected-type="selectedType" @completed="onRunCompleted" />
 
     <p v-if="store.error" class="media-error">
       {{ store.error }}
