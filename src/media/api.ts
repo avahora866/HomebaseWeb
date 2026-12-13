@@ -1,5 +1,5 @@
 import { resolveApiBaseUrl } from '../settings/apiEnvironment'
-import type { MediaItem, MediaTypeInfo, MediaTypeKey } from './types'
+import type { MediaItem, MediaTypeInfo, MediaTypeKey, UpdateRun } from './types'
 
 async function request<T>(path: string, method: string, body?: unknown): Promise<T> {
   const url = `${resolveApiBaseUrl()}${path}`
@@ -49,4 +49,13 @@ export function markCaughtUp(id: number): Promise<MediaItem> {
 
 export function deleteItem(id: number): Promise<void> {
   return request(`/media/items/${id}`, 'DELETE')
+}
+
+/** Starts the media update workflow for one type, or every type when `type` is null. */
+export function startUpdateRun(type: MediaTypeKey | null): Promise<UpdateRun> {
+  return request('/media/update-runs', 'POST', { type })
+}
+
+export function getLatestUpdateRun(): Promise<UpdateRun> {
+  return request('/media/update-runs/latest', 'GET')
 }

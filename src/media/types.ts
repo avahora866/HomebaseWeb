@@ -81,3 +81,14 @@ export interface MediaFilters {
 export function emptyFilters(): MediaFilters {
   return { search: '', options: {}, labels: {}, minRating: null, animated: 'all' }
 }
+
+/** The last media update run (GET /media/update-runs/latest). */
+export interface UpdateRun {
+  status: 'none' | 'requested' | 'queued' | 'in_progress' | 'completed'
+  conclusion: string | null
+  /** 'ALL', a media type, or null for runs from before runs named their type. */
+  type: MediaTypeKey | 'ALL' | null
+  startedAt: string | null
+  finishedAt: string | null
+  url: string | null
+}

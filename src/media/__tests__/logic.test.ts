@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { buildPatch, deleteConfirmText, displayName, filterItems, filterSummary, matchOptions, labelOptions, nextProgress, ratingSteps, sortItems, starValue, withItem } from '../logic'
-import { emptyFilters, type FieldInfo, type MediaItem } from '../types'
+import { buildPatch, deleteConfirmText, displayName, filterItems, filterSummary, isRunActive, matchOptions, runSummary, labelOptions, nextProgress, ratingSteps, sortItems, starValue, withItem } from '../logic'
+import { emptyFilters, type FieldInfo, type MediaItem, type UpdateRun } from '../types'
 
 let nextId = 1
 function item(overrides: Partial<MediaItem> = {}): MediaItem {
@@ -182,5 +182,34 @@ describe('matchOptions', () => {
     expect(matchOptions(opts, 'nar')).toEqual(['Naruto'])
     expect(matchOptions(opts, 'E')).toEqual(['Bleach', 'One Piece'])
     expect(matchOptions(opts, 'zzz')).toEqual([])
+  })
+})
+
+describe('runSummary', () => {
+  const now = new Date('2026-12-13T12:00:00Z')
+  const labels = { MANGA: 'Manga' } as Record<string, string>
+  const run = (over: Partial<UpdateRun>): UpdateRun => ({
+    status: 'completed', conclusion: 'success', type: 'ALL', startedAt: '2026-12-13T10:31:00Z',
+    finishedAt: '2026-12-13T10:42:00Z', url: 'u', ...over,
+  })
+
+  it('describes each state with the type and time', () => {
+    expect(runSummary(run({}), labels, now, 'UTC')).toBe('All types · finished 10:42')
+    expect(runSummary(run({ conclusion: 'failure', type: 'MANGA' }), labels, now, 'UTC')).toBe('Manga · failed 10:42')
+    expect(runSummary(run({ conclusion: 'cancelled' }), labels, now, 'UTC')).toBe('All types · cancelled 10:42')
+    expect(runSummary(run({ status: 'in_progress', finishedAt: null }), labels, now, 'UTC')).toBe('All types · running since 10:31')
+    expect(runSummary(run({ status: 'queued' }), labels, now, 'UTC')).toBe('All types · queued')
+    expect(runSummary(run({ status: 'requested' }), labels, now, 'UTC')).toBe('All types · starting…')
+  })
+
+  it('adds the date for other days and copes with unknown types and no runs', () => {
+    expect(runSummary(run({ finishedAt: '2026-12-08T02:40:00Z' }), labels, now, 'UTC')).toBe('All types · finished 8 Dec 02:40')
+    expect(runSummary(run({ type: null }), labels, now, 'UTC')).toBe('Update · finished 10:42')
+    expect(runSummary(run({ status: 'none' }), labels, now, 'UTC')).toBe('No updates run yet')
+  })
+
+  it('knows which states are still going', () => {
+    expect(['none', 'requested', 'queued', 'in_progress', 'completed'].map((s) => isRunActive(run({ status: s as UpdateRun['status'] }))))
+      .toEqual([false, true, true, true, false])
   })
 })

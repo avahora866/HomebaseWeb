@@ -1,4 +1,4 @@
-import type { FieldInfo, MediaFilters, MediaItem } from './types'
+import type { FieldInfo, MediaFilters, MediaItem, UpdateRun } from './types'
 
 type Sort = 'name' | 'rating' | 'logDate'
 
@@ -137,4 +137,34 @@ export function matchOptions(options: string[], query: string): string[] {
   const q = query.trim().toLowerCase()
   if (!q) return options
   return options.filter((o) => o.toLowerCase().includes(q))
+}
+
+/** Whether a run is still starting, queued or running (so worth polling). */
+export function isRunActive(run: UpdateRun): boolean {
+  return run.status === 'requested' || run.status === 'queued' || run.status === 'in_progress'
+}
+
+/** "Manga · finished 10:42", "All types · running since 10:31", … Older days add the date. */
+export function runSummary(run: UpdateRun, labels: Record<string, string>, now = new Date(), timeZone?: string): string {
+  if (run.status === 'none') return 'No updates run yet'
+  const who = run.type === 'ALL' ? 'All types' : run.type ? labels[run.type] ?? run.type : 'Update'
+  const at = (iso: string | null) => {
+    if (!iso) return ''
+    const d = new Date(iso)
+    const day = (x: Date) => x.toLocaleDateString('en-GB', { timeZone })
+    const time = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone })
+    return day(d) === day(now) ? time : `${d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone })} ${time}`
+  }
+  switch (run.status) {
+    case 'requested':
+      return `${who} · starting…`
+    case 'queued':
+      return `${who} · queued`
+    case 'in_progress':
+      return `${who} · running since ${at(run.startedAt)}`
+    default: {
+      const word = run.conclusion === 'success' ? 'finished' : run.conclusion === 'failure' ? 'failed' : run.conclusion ?? 'finished'
+      return `${who} · ${word} ${at(run.finishedAt)}`
+    }
+  }
 }
