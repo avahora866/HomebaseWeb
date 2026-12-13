@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildPatch, deleteConfirmText, displayName, filterItems, filterSummary, isRunActive, matchOptions, runSummary, labelOptions, nextProgress, ratingSteps, sortItems, starValue, withItem } from '../logic'
+import { buildPatch, deleteConfirmText, displayName, filterItems, filterSummary, groupByType, isRunActive, newCount, matchOptions, runSummary, labelOptions, nextProgress, ratingSteps, sortItems, starValue, withItem } from '../logic'
 import { emptyFilters, type FieldInfo, type MediaItem, type UpdateRun } from '../types'
 
 let nextId = 1
@@ -213,5 +213,26 @@ describe('runSummary', () => {
   it('knows which states are still going', () => {
     expect(['none', 'requested', 'queued', 'in_progress', 'completed'].map((s) => isRunActive(run({ status: s as UpdateRun['status'] }))))
       .toEqual([false, true, true, true, false])
+  })
+})
+
+describe('updated list helpers', () => {
+  const it2 = (over: Partial<MediaItem>) => ({ id: 1, mediaType: 'FANFICTION', name: 'x', total: null, currentProgress: null, ...over }) as MediaItem
+
+  it('counts new chapters only when both numbers are known and ahead', () => {
+    expect(newCount(it2({ total: 15, currentProgress: 12 }))).toBe(3)
+    expect(newCount(it2({ total: 15, currentProgress: null }))).toBeNull()
+    expect(newCount(it2({ total: null, currentProgress: 3 }))).toBeNull()
+    expect(newCount(it2({ total: 10, currentProgress: 12 }))).toBeNull()
+    expect(newCount(it2({ total: 10, currentProgress: 10 }))).toBeNull()
+  })
+
+  it('groups by type in the types order, keeping each group in list order', () => {
+    const types = [{ type: 'FANFICTION', label: 'Fanfiction' }, { type: 'MANGA', label: 'Manga' }] as never
+    const items = [it2({ id: 1, mediaType: 'MANGA' }), it2({ id: 2 }), it2({ id: 3, mediaType: 'MANGA' })]
+    expect(groupByType(items, types).map((g) => [g.label, g.items.map((i) => i.id)])).toEqual([
+      ['Fanfiction', [2]],
+      ['Manga', [1, 3]],
+    ])
   })
 })
