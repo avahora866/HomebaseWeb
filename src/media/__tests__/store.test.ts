@@ -10,6 +10,7 @@ function fakeApi(over: Partial<MediaApi> = {}): MediaApi {
   return {
     getMediaTypes: vi.fn().mockResolvedValue([]),
     listItems: vi.fn().mockResolvedValue([]),
+    listUpdated: vi.fn().mockResolvedValue([]),
     ...over,
   }
 }
@@ -154,5 +155,48 @@ describe('media store', () => {
     expect(store.loading).toBe(false)
     expect(store.waking).toBe(false)
     expect(store.error).toBe('down')
+  })
+
+  describe('updated list', () => {
+    const upd = (id: number, type: MediaTypeKey = 'FANFICTION') => ({ ...item(id, type), status: 'Updated' }) as MediaItem
+
+    it('loads every type at once and keeps the last answer', async () => {
+      const first = deferred<MediaItem[]>()
+      const api = fakeApi({ listUpdated: vi.fn().mockReturnValueOnce(first.promise).mockResolvedValueOnce([upd(2)]) })
+      const store = createMediaStore(api)
+      const a = store.loadUpdated()
+      await store.loadUpdated()
+      first.resolve([upd(1)])
+      await a
+      expect(store.updated?.map((i) => i.id)).toEqual([2])
+      expect(store.updatedError).toBeNull()
+    })
+
+    it('a failure keeps the old list and says why', async () => {
+      const api = fakeApi({ listUpdated: vi.fn().mockResolvedValueOnce([upd(1)]).mockRejectedValueOnce(new Error("Couldn't reach Homebase")) })
+      const store = createMediaStore(api)
+      await store.loadUpdated()
+      await store.loadUpdated()
+      expect(store.updated?.map((i) => i.id)).toEqual([1])
+      expect(store.updatedError).toBe("Couldn't reach Homebase")
+    })
+
+    it('edits keep it in step: caught up leaves, newly updated joins, deleted leaves', async () => {
+      const api = fakeApi({ listUpdated: vi.fn().mockResolvedValue([upd(1), upd(2, 'MANGA')]) })
+      const store = createMediaStore(api)
+      await store.loadUpdated()
+
+      store.replaceItem({ ...upd(1), status: 'Caught Up' })
+      expect(store.updated?.map((i) => i.id)).toEqual([2])
+
+      store.replaceItem({ ...upd(2, 'MANGA'), name: 'renamed' })
+      expect(store.updated?.[0]?.name).toBe('renamed')
+
+      store.replaceItem(upd(3))
+      expect(store.updated?.map((i) => i.id)).toEqual([2, 3])
+
+      store.removeItem('MANGA', 2)
+      expect(store.updated?.map((i) => i.id)).toEqual([3])
+    })
   })
 })

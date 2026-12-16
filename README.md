@@ -76,7 +76,8 @@ npm test           # run the Vitest suite once
 
 ## Tests
 
-Unit tests use Vitest and currently cover the Media tab (`src/media/__tests__/`). Run them with
+Unit tests use Vitest and cover the Media tab (`src/media/__tests__/`) and the YouTube tab
+(`src/youtube/__tests__/`). Run them with
 `npm test`. There is no linter. `npm run build` also runs the TypeScript type-check (`vue-tsc`).
 
 ## Known limitations
@@ -92,3 +93,8 @@ Unit tests use Vitest and currently cover the Media tab (`src/media/__tests__/`)
 - It is not set up to be deployed anywhere other than localhost (see the CORS note above).
 - The Media tab needs the Homebase backend with the `/media/types` endpoint; media items added here
   are filled in by the weekly update.
+- The YouTube tab shows your channel's playlists and Watch Later. Playlists need `APP_YOUTUBE_API_KEY`
+  and `APP_YOUTUBE_CHANNEL_ID` set on Homebase; without them only Watch Later is listed, and opening
+  it explains what's missing. YouTube can't export Watch Later through its API, so upload it with
+  **Upload list** on the Watch Later card: a JSON list of video IDs (`["sW9PM9eO-s4", …]`). Each upload
+  replaces the whole list. Only public and unlisted playlists can be shown.

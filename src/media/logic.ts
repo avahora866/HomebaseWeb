@@ -1,4 +1,4 @@
-import type { FieldInfo, MediaFilters, MediaItem, UpdateRun } from './types'
+import type { FieldInfo, MediaFilters, MediaItem, MediaTypeInfo, MediaTypeKey, UpdateRun } from './types'
 
 type Sort = 'name' | 'rating' | 'logDate'
 
@@ -167,4 +167,18 @@ export function runSummary(run: UpdateRun, labels: Record<string, string>, now =
       return `${who} · ${word} ${at(run.finishedAt)}`
     }
   }
+}
+
+/** Chapters/episodes not yet read: total − progress, when both are known and the total is ahead. */
+export function newCount(item: MediaItem): number | null {
+  if (typeof item.total !== 'number' || typeof item.currentProgress !== 'number') return null
+  const n = item.total - item.currentProgress
+  return n > 0 ? n : null
+}
+
+/** Items grouped by media type, in the order the types are listed; empty groups left out. */
+export function groupByType(items: MediaItem[], types: MediaTypeInfo[]): { type: MediaTypeKey; label: string; items: MediaItem[] }[] {
+  return types
+    .map((t) => ({ type: t.type, label: t.label, items: items.filter((i) => i.mediaType === t.type) }))
+    .filter((g) => g.items.length > 0)
 }

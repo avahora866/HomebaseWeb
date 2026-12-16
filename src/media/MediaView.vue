@@ -4,6 +4,7 @@ import AddMediaDialog from './AddMediaDialog.vue'
 import MediaDrawer from './MediaDrawer.vue'
 import MediaFilters from './MediaFilters.vue'
 import UpdateRunPanel from './UpdateRunPanel.vue'
+import UpdatedList from './UpdatedList.vue'
 import { displayName, filterItems, sortItems } from './logic'
 import { useMediaStore } from './store'
 import { emptyFilters } from './types'
@@ -19,10 +20,17 @@ const selectedType = ref<MediaTypeKey | null>(null)
 const sort = ref<Sort>('name')
 const adding = ref(false)
 const selectedId = ref<number | null>(null)
+/** The "Updated" list across all types is showing instead of one type. */
+const showUpdated = ref(false)
+/** Type of the item open from the Updated list (its drawer needs that type's rules). */
+const updatedItemType = ref<MediaTypeKey | null>(null)
 /** The item just added; its drawer shows the weekly-update notice. */
 const newItemId = ref<number | null>(null)
 
 const info = computed(() => (selectedType.value ? store.typeInfo(selectedType.value) : undefined))
+const drawerInfo = computed(() =>
+  showUpdated.value ? (updatedItemType.value ? store.typeInfo(updatedItemType.value) : undefined) : info.value,
+)
 const items = computed<MediaItem[] | undefined>(() => (selectedType.value ? store.itemsByType[selectedType.value] : undefined))
 
 const filters = computed(() => {
@@ -66,7 +74,20 @@ function progress(item: MediaItem): string {
   return `${item.currentProgress ?? '—'} / ${item.total ?? '—'}`
 }
 
+function openUpdated() {
+  showUpdated.value = true
+  selectedId.value = null
+  updatedItemType.value = null
+  void store.loadUpdated()
+}
+
+function openFromUpdated(item: MediaItem) {
+  updatedItemType.value = item.mediaType
+  selectedId.value = item.id
+}
+
 function open(type: MediaTypeKey) {
+  showUpdated.value = false
   selectedType.value = type
   selectedId.value = null
   newItemId.value = null
@@ -76,6 +97,7 @@ function open(type: MediaTypeKey) {
 }
 
 async function start() {
+  void store.loadUpdated()
   await store.loadTypes()
   if (!selectedType.value && store.types.length) open(store.types[0]!.type)
 }
@@ -92,6 +114,7 @@ function refresh() {
 
 /** Reload what a finished update covered, so new chapters show without a manual refresh. */
 function onRunCompleted(type: MediaTypeKey | 'ALL' | null) {
+  void store.loadUpdated()
   for (const t of Object.keys(store.itemsByType) as MediaTypeKey[]) {
     if (type === null || type === 'ALL' || type === t) void store.loadItems(t, true)
   }
@@ -120,25 +143,30 @@ onMounted(start)
     <h1 class="fin-title">Media</h1>
 
     <div v-if="store.types.length" class="media-types">
+      <button class="btn" :class="showUpdated ? 'btn-primary' : 'btn-secondary'" @click="openUpdated">
+        Updated<span v-if="store.updated" class="media-badge">{{ store.updated.length }}</span>
+      </button>
       <button
         v-for="t in store.types"
         :key="t.type"
         class="btn"
-        :class="t.type === selectedType ? 'btn-primary' : 'btn-secondary'"
+        :class="!showUpdated && t.type === selectedType ? 'btn-primary' : 'btn-secondary'"
         @click="open(t.type)"
       >
         {{ t.label }}
       </button>
     </div>
 
-    <UpdateRunPanel v-if="store.types.length" :types="store.types" :selected-type="selectedType" @completed="onRunCompleted" />
+    <UpdateRunPanel v-if="store.types.length" :types="store.types" :selected-type="showUpdated ? null : selectedType" @completed="onRunCompleted" />
 
     <p v-if="store.error" class="media-error">
       {{ store.error }}
       <button class="btn btn-secondary" @click="retry">Retry</button>
     </p>
 
-    <template v-if="info && items">
+    <UpdatedList v-if="showUpdated" :selected-id="selectedId" @open="openFromUpdated" />
+
+    <template v-else-if="info && items">
       <MediaFilters :info="info" :items="items" :model-value="filters" @update:model-value="setFilters" />
 
       <div class="media-bar">
@@ -184,16 +212,16 @@ onMounted(start)
         </tbody>
       </table>
     </template>
-    <p v-else-if="showLoading" class="media-hint">{{ store.waking ? 'Waking Homebase up…' : 'Loading…' }}</p>
+    <p v-else-if="showLoading && !showUpdated" class="media-hint">{{ store.waking ? 'Waking Homebase up…' : 'Loading…' }}</p>
 
     <MediaDrawer
-      v-if="selectedId !== null && info"
+      v-if="selectedId !== null && drawerInfo"
       :id="selectedId"
-      :info="info"
+      :info="drawerInfo"
       :notice="selectedId === newItemId ? 'The rest is filled in by the next weekly update.' : null"
       @close="selectedId = null"
     />
-    <AddMediaDialog v-if="adding && info" :info="info" @close="adding = false" @created="onCreated" />
+    <AddMediaDialog v-if="adding && info && !showUpdated" :info="info" @close="adding = false" @created="onCreated" />
   </div>
 </template>
 
@@ -201,6 +229,7 @@ onMounted(start)
 .fin-kicker { font-family: var(--font-body); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--color-accent-700); margin: 0 0 var(--space-2); }
 .fin-title { font-family: var(--font-heading); font-weight: 400; font-size: clamp(28px, 3.4vw, 44px); margin: 0 0 var(--space-6); }
 .media-wrap { max-width: 1180px; margin: 0 auto; padding: var(--space-8) var(--space-6) var(--space-9); }
+.media-badge { margin-left: 6px; font-size: 12px; padding: 0 6px; border-radius: 9px; background: color-mix(in srgb, currentColor 15%, transparent); }
 .media-types { display: flex; gap: var(--space-2); flex-wrap: wrap; margin-bottom: var(--space-5); }
 .media-bar { display: flex; align-items: flex-end; gap: var(--space-4); margin-bottom: var(--space-3); }
 .media-count { font-size: 14px; color: var(--color-neutral-600); margin-right: auto; align-self: center; }

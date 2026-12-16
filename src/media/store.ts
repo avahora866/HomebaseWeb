@@ -3,7 +3,7 @@ import * as realApi from './api'
 import { withItem } from './logic'
 import type { MediaFilters, MediaItem, MediaTypeInfo, MediaTypeKey } from './types'
 
-export type MediaApi = Pick<typeof realApi, 'getMediaTypes' | 'listItems'>
+export type MediaApi = Pick<typeof realApi, 'getMediaTypes' | 'listItems' | 'listUpdated'>
 
 const WAKING_DELAY_MS = 5000
 
@@ -14,6 +14,10 @@ interface MediaState {
   waking: boolean
   error: string | null
   filtersByType: Partial<Record<MediaTypeKey, MediaFilters>>
+  /** Every type's "Updated" items; null until first loaded. */
+  updated: MediaItem[] | null
+  updatedLoading: boolean
+  updatedError: string | null
 }
 
 export function createMediaStore(api: MediaApi = realApi) {
@@ -24,7 +28,11 @@ export function createMediaStore(api: MediaApi = realApi) {
     waking: false,
     error: null,
     filtersByType: {},
+    updated: null,
+    updatedLoading: false,
+    updatedError: null,
   })
+  let updatedRequest = 0
   const latestRequest: Partial<Record<MediaTypeKey, number>> = {}
   let pending = 0
   let typesLoaded = false
@@ -77,14 +85,40 @@ export function createMediaStore(api: MediaApi = realApi) {
     }
   }
 
+  async function loadUpdated(): Promise<void> {
+    const seq = ++updatedRequest
+    state.updatedLoading = true
+    try {
+      const items = await api.listUpdated()
+      if (seq === updatedRequest) {
+        state.updated = items
+        state.updatedError = null
+      }
+    } catch (e) {
+      if (seq === updatedRequest) state.updatedError = e instanceof Error ? e.message : String(e)
+    } finally {
+      if (seq === updatedRequest) state.updatedLoading = false
+    }
+  }
+
+  /** Keeps the Updated list in step with an edit: an item stays only while its status is "Updated". */
+  function syncUpdated(item: MediaItem): void {
+    if (!state.updated) return
+    const present = state.updated.some((i) => i.id === item.id)
+    if (item.status === 'Updated') state.updated = present ? withItem(state.updated, item) : [...state.updated, item]
+    else if (present) state.updated = state.updated.filter((i) => i.id !== item.id)
+  }
+
   function replaceItem(item: MediaItem): void {
     const list = state.itemsByType[item.mediaType]
     if (list) state.itemsByType[item.mediaType] = withItem(list, item)
+    syncUpdated(item)
   }
 
   function removeItem(type: MediaTypeKey, id: number): void {
     const list = state.itemsByType[type]
     if (list) state.itemsByType[type] = list.filter((i) => i.id !== id)
+    if (state.updated) state.updated = state.updated.filter((i) => i.id !== id)
   }
 
   function addItem(item: MediaItem): void {
@@ -96,7 +130,7 @@ export function createMediaStore(api: MediaApi = realApi) {
     return state.types.find((t) => t.type === type)
   }
 
-  return Object.assign(state, { loadTypes, loadItems, clearError, replaceItem, removeItem, addItem, typeInfo })
+  return Object.assign(state, { loadTypes, loadItems, loadUpdated, clearError, replaceItem, removeItem, addItem, typeInfo })
 }
 
 let defaultStore: ReturnType<typeof createMediaStore> | undefined

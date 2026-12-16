@@ -1,6 +1,6 @@
 <script setup lang="ts">
-defineProps<{ active: 'finance' | 'projects' | 'media' | 'learning' | 'settings' }>()
-const emit = defineEmits<{ navigate: [view: 'finance' | 'projects' | 'media' | 'learning' | 'settings'] }>()
+defineProps<{ active: 'finance' | 'projects' | 'media' | 'youtube' | 'learning' | 'settings' }>()
+const emit = defineEmits<{ navigate: [view: 'finance' | 'projects' | 'media' | 'youtube' | 'learning' | 'settings'] }>()
 </script>
 
 <template>
@@ -21,6 +21,9 @@ const emit = defineEmits<{ navigate: [view: 'finance' | 'projects' | 'media' | '
     </button>
     <button class="app-nav-link" :class="{ active: active === 'media' }" @click="emit('navigate', 'media')">
       Media
+    </button>
+    <button class="app-nav-link" :class="{ active: active === 'youtube' }" @click="emit('navigate', 'youtube')">
+      YouTube
     </button>
     <button class="app-nav-link" :class="{ active: active === 'learning' }" @click="emit('navigate', 'learning')">
       Learning Path

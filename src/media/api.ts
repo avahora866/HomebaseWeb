@@ -31,6 +31,11 @@ export function listItems(type: MediaTypeKey): Promise<MediaItem[]> {
   return request(`/media/items?type=${encodeURIComponent(type)}`, 'GET')
 }
 
+/** Every type's items with status "Updated", most recently checked first. */
+export function listUpdated(): Promise<MediaItem[]> {
+  return request('/media/items/updated', 'GET')
+}
+
 export function getItem(id: number): Promise<MediaItem> {
   return request(`/media/items/${id}`, 'GET')
 }
