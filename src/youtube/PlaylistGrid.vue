@@ -1,13 +1,14 @@
 <script setup lang="ts">
-import { computed, reactive, watch } from 'vue'
-import { areasOf, filterPlaylists, topicsOf } from './logic'
+import { computed, watch } from 'vue'
+import { areasOf, filterPlaylists, setupNotice, topicsOf } from './logic'
 import { useYouTubeStore } from './store'
 import { WATCH_LATER, type Playlist } from './types'
 import WatchLaterUpload from './WatchLaterUpload.vue'
 
 const emit = defineEmits<{ open: [id: string] }>()
 const store = useYouTubeStore()
-const filters = reactive({ search: '', area: '', topic: '' })
+const filters = store.state.playlistFilters
+const notice = computed(() => setupNotice(playlists.value))
 
 const playlists = computed<Playlist[]>(() => store.state.playlists ?? [])
 const areas = computed(() => areasOf(playlists.value))
@@ -53,6 +54,8 @@ const excerpt = (s: string) => (s.length > 80 ? `${s.slice(0, 80)}…` : s)
       <button class="btn btn-secondary" :disabled="store.state.playlistsLoading" @click="store.loadPlaylists(true)">Refresh</button>
     </div>
 
+    <p v-if="notice" class="yg-notice">{{ notice }}</p>
+
     <p v-if="store.state.playlistsError" class="yg-error">
       {{ store.state.playlistsError }}
       <button class="btn btn-secondary" @click="store.loadPlaylists(true)">Retry</button>
@@ -86,6 +89,7 @@ const excerpt = (s: string) => (s.length > 80 ? `${s.slice(0, 80)}…` : s)
 .yg-bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3); margin-bottom: var(--space-4); }
 .yg-search { min-width: 220px; }
 .yg-count { font-size: 14px; color: var(--color-neutral-600); margin-left: auto; align-self: center; }
+.yg-notice { font-size: 14px; color: var(--color-accent-700); margin: 0 0 var(--space-3); }
 .yg-error { color: var(--color-accent-2-700); display: flex; align-items: center; gap: var(--space-3); }
 .yg-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--space-4); }
 .yg-card {

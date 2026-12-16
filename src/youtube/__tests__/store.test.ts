@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createYouTubeStore, type YouTubeApi } from '../store'
+import { setupNotice } from '../logic'
 import type { Playlist, PlaylistVideos } from '../types'
 
 function fakeApi(over: Partial<YouTubeApi> = {}): YouTubeApi {
@@ -17,7 +18,7 @@ function deferred<T>() {
   return { promise, resolve }
 }
 
-const wl: Playlist = { id: 'watch-later', title: 'Watch Later', description: '', thumbnailUrl: null, itemCount: 2, area: null, topic: null, displayTitle: 'Watch Later' }
+const wl: Playlist = { id: 'watch-later', title: 'Watch Later', description: '', thumbnailUrl: null, itemCount: 2, area: null, topic: null, displayTitle: 'Watch Later', notice: null }
 const one = (id: string): PlaylistVideos => ({ videos: [{ id } as PlaylistVideos['videos'][number]], missing: 0 })
 
 describe('youtube store', () => {
@@ -81,5 +82,22 @@ describe('youtube store', () => {
     expect(api.uploadWatchLater).toHaveBeenCalledWith(['sW9PM9eO-s4'])
     expect(api.listPlaylists).toHaveBeenCalled()
     expect(store.state.videosById['watch-later']).toBeUndefined()
+  })
+
+  it('keeps the playlist filters while a playlist is open and after going back', async () => {
+    const store = createYouTubeStore(fakeApi())
+    store.state.playlistFilters.area = 'Money'
+    store.state.playlistFilters.search = 'sto'
+    await store.openPlaylist('P1')
+    store.closePlaylist()
+    expect(store.state.playlistFilters).toEqual({ search: 'sto', area: 'Money', topic: '' })
+  })
+
+  it('exposes the setup notice Homebase puts on Watch Later', async () => {
+    const api = fakeApi({ listPlaylists: vi.fn().mockResolvedValue([{ ...wl, notice: 'Set APP_YOUTUBE_API_KEY' }]) })
+    const store = createYouTubeStore(api)
+    await store.loadPlaylists()
+    expect(setupNotice(store.state.playlists ?? [])).toBe('Set APP_YOUTUBE_API_KEY')
+    expect(setupNotice([wl])).toBeNull()
   })
 })

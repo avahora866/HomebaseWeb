@@ -2,6 +2,11 @@ import type { LengthFilter, Playlist, PlaylistFilters, Video, VideoFilters, Vide
 
 const byName = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'base' })
 
+/** Homebase's "YouTube isn't set up" message, carried on Watch Later; null when set up. */
+export function setupNotice(playlists: Playlist[]): string | null {
+  return playlists.find((p) => p.notice)?.notice ?? null
+}
+
 /** Zettle areas, A–Z, each once. */
 export function areasOf(playlists: Playlist[]): string[] {
   return [...new Set(playlists.flatMap((p) => (p.area ? [p.area] : [])))].sort(byName)

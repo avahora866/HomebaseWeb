@@ -1,6 +1,6 @@
 import { reactive } from 'vue'
 import * as realApi from './api'
-import { WATCH_LATER, type Playlist, type PlaylistVideos, type UploadResult } from './types'
+import { WATCH_LATER, type Playlist, type PlaylistFilters, type PlaylistVideos, type UploadResult } from './types'
 
 export type YouTubeApi = Pick<typeof realApi, 'listPlaylists' | 'listVideos' | 'uploadWatchLater'>
 
@@ -14,6 +14,8 @@ interface YouTubeState {
   videosError: string | null
   /** The open playlist, or null on the grid. */
   selectedId: string | null
+  /** The grid's search and Zettle filters; kept here so they survive opening a playlist. */
+  playlistFilters: PlaylistFilters
 }
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
@@ -27,6 +29,7 @@ export function createYouTubeStore(api: YouTubeApi = realApi) {
     videosLoading: false,
     videosError: null,
     selectedId: null,
+    playlistFilters: { search: '', area: '', topic: '' },
   })
   let playlistsRequest = 0
   let videosRequest = 0

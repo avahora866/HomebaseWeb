@@ -6,7 +6,7 @@ import {
 import type { Playlist, Video } from '../types'
 
 function pl(id: string, displayTitle: string, area: string | null = null, topic: string | null = null): Playlist {
-  return { id, title: displayTitle, description: '', thumbnailUrl: null, itemCount: 1, area, topic, displayTitle }
+  return { id, title: displayTitle, description: '', thumbnailUrl: null, itemCount: 1, area, topic, displayTitle, notice: null }
 }
 function vid(id: string, title: string, durationSeconds: number | null, channelTitle = 'Chan'): Video {
   return {

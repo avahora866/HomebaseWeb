@@ -9,6 +9,8 @@ export interface Playlist {
   area: string | null
   topic: string | null
   displayTitle: string
+  /** Set on Watch Later when YouTube isn't set up on Homebase. */
+  notice: string | null
 }
 
 export interface Video {
