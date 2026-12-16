@@ -4,6 +4,7 @@ import ConfidenceDots from './ConfidenceDots.vue'
 import FieldDialog from './FieldDialog.vue'
 import { createSpecialisation, getFields } from './api'
 import { COVERAGE_HINT, capabilityLabels, rollupLabel } from './rating'
+import { activeKindLabel, activeProgress, activeWhere } from './resources'
 import type { LearningField } from './types'
 
 const emit = defineEmits<{ open: [specialisationId: number] }>()
@@ -98,6 +99,23 @@ async function saveSpecialisation() {
         <div class="lp-caps">
           <span v-for="c in capabilityLabels(f.capabilities)" :key="c" class="tag tag-neutral">{{ c }}</span>
         </div>
+        <div class="lp-active">
+          <h3 class="lp-section-label">Active</h3>
+          <p v-if="f.active.length === 0" class="lp-active-empty">Nothing active</p>
+          <button
+            v-for="a in f.active"
+            :key="`${a.kind}-${a.id}`"
+            class="lp-active-item"
+            @click="emit('open', a.specialisationId)"
+          >
+            <span class="tag lp-active-kind" :class="a.kind === 'PROJECT' ? 'tag-accent-2' : 'tag-accent'">{{ activeKindLabel(a) }}</span>
+            <span class="lp-active-text">
+              <span class="lp-active-title">{{ a.title }}</span>
+              <span class="lp-active-where">{{ activeWhere(a) }}</span>
+            </span>
+            <span v-if="activeProgress(a)" class="lp-active-progress">{{ activeProgress(a) }}</span>
+          </button>
+        </div>
         <div class="lp-specs">
           <button v-for="s in f.specialisations" :key="s.id" class="lp-spec" @click="emit('open', s.id)">
             <span class="lp-spec-name-wrap">
@@ -168,6 +186,20 @@ async function saveSpecialisation() {
 .lp-card-title { font-family: var(--font-heading); font-weight: 400; font-size: 22px; line-height: 1.2; margin: 0; }
 .lp-card-count { font-size: 12px; color: var(--color-neutral-500); white-space: nowrap; }
 .lp-caps { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+
+.lp-active { display: flex; flex-direction: column; gap: 2px; }
+.lp-section-label { font-family: var(--font-body); font-size: 11px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--color-neutral-600); margin: 0 0 2px; }
+.lp-active-empty { font-size: 13px; font-style: italic; color: var(--color-neutral-500); margin: 0; }
+.lp-active-item {
+  display: flex; align-items: center; gap: var(--space-2); width: 100%; text-align: left; font: inherit; color: var(--color-text);
+  cursor: pointer; background: none; border: none; border-radius: var(--radius-md); padding: 6px 4px;
+}
+.lp-active-item:hover { background: var(--color-bg); }
+.lp-active-kind { min-width: 64px; justify-content: center; text-align: center; flex: 0 0 auto; }
+.lp-active-text { display: flex; flex-direction: column; min-width: 0; flex: 1 1 auto; }
+.lp-active-title { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lp-active-where { font-size: 12px; color: var(--color-neutral-500); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lp-active-progress { font-size: 12px; color: var(--color-neutral-700); white-space: nowrap; }
 
 .lp-specs { display: flex; flex-direction: column; gap: 2px; margin-top: var(--space-1); }
 /* Wraps the rating under the name when the card is too narrow for both, rather than truncating the name. */

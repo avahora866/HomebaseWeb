@@ -1,4 +1,4 @@
-import type { LearningResource, ResourceStatus, ResourceType } from './types'
+import type { ActiveItem, LearningResource, ResourceStatus, ResourceType } from './types'
 
 export const RESOURCE_TYPES: { key: ResourceType; label: string }[] = [
   { key: 'COURSE', label: 'Course' },
@@ -38,4 +38,18 @@ export function progressLabel(r: LearningResource): string | null {
 export function progressPercent(r: LearningResource): number {
   if (r.progressCurrent === null || !r.progressTotal) return 0
   return Math.round((r.progressCurrent / r.progressTotal) * 100)
+}
+
+/** "Book", "Course", … for a resource; "Project" for a linked project. */
+export function activeKindLabel(a: ActiveItem): string {
+  return a.kind === 'PROJECT' || !a.resourceType ? 'Project' : RESOURCE_TYPE_LABEL[a.resourceType]
+}
+
+/** "Linear Algebra · Basic", or just the specialisation when it sits on the specialisation itself. */
+export function activeWhere(a: ActiveItem): string {
+  return a.topicName ? `${a.topicName} · ${a.specialisationName}` : a.specialisationName
+}
+
+export function activeProgress(a: ActiveItem): string | null {
+  return a.progressCurrent !== null && a.progressTotal !== null ? `${a.progressCurrent} of ${a.progressTotal}` : null
 }
