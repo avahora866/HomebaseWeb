@@ -24,6 +24,25 @@ export interface LearningField {
   name: string
   capabilities: FieldCapabilities
   specialisations: SpecialisationSummary[]
+  /** In Progress resources and linked projects anywhere in the field, in display order */
+  active: ActiveItem[]
+}
+
+/** Something In Progress in a field: a resource, or a linked project whose own status is In Progress. */
+export interface ActiveItem {
+  kind: 'RESOURCE' | 'PROJECT'
+  /** Resource id, or project id for a project */
+  id: number
+  title: string
+  /** null for a project */
+  resourceType: ResourceType | null
+  specialisationId: number
+  specialisationName: string
+  /** null when it sits on the specialisation itself */
+  topicId: number | null
+  topicName: string | null
+  progressCurrent: number | null
+  progressTotal: number | null
 }
 
 export interface FieldInput {
