@@ -18,6 +18,7 @@ Flutter app covers much of the same ground on a phone.
   board of tasks with priorities and subtasks.
 - **Learning Path**: fields → specialisations → nested topics with 1–5 confidence ratings,
   prerequisites, logs, learning resources and links to projects (which open that project's board).
+  Each field card lists what's **Active**: every In Progress resource and linked project in it.
 - **Media**: browse the 8 media types (from the backend's `/media/types`) with search, filters, sort
   and an "N of M" count; add an item by link, ISBN or name; edit its fields, rating and progress;
   mark a series Caught Up; delete an item.
