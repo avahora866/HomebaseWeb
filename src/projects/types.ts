@@ -56,3 +56,23 @@ export interface TaskInput {
   priority: TaskPriority | null
   subtasks: SubtaskInput[]
 }
+
+export type RelationType = 'UPGRADE' | 'RELATES' | 'BLOCKS'
+export type RelationDirection = 'OUTGOING' | 'INCOMING'
+
+/** A link to another project, as seen from the project it was fetched for. */
+export interface ProjectRelation {
+  id: number
+  type: RelationType
+  direction: RelationDirection
+  label: string
+  otherProjectId: number
+  otherProjectName: string
+  otherProjectStatus: ProjectStatus
+}
+
+export interface ProjectRelationInput {
+  type: RelationType
+  direction: RelationDirection
+  otherProjectId: number
+}

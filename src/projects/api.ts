@@ -1,5 +1,5 @@
 import { resolveApiBaseUrl } from '../settings/apiEnvironment'
-import type { Category, Project, ProjectInput, Task, TaskInput } from './types'
+import type { Category, Project, ProjectInput, ProjectRelation, ProjectRelationInput, Task, TaskInput } from './types'
 
 async function getJson<T>(path: string): Promise<T> {
   const response = await fetch(`${resolveApiBaseUrl()}${path}`)
@@ -63,4 +63,16 @@ export function getCategories(): Promise<Category[]> {
 
 export function createCategory(name: string): Promise<Category> {
   return sendJson('/categories', 'POST', { name })
+}
+
+export function getProjectRelations(projectId: number): Promise<ProjectRelation[]> {
+  return getJson(`/projects/${projectId}/relations`)
+}
+
+export function createProjectRelation(projectId: number, relation: ProjectRelationInput): Promise<ProjectRelation> {
+  return sendJson(`/projects/${projectId}/relations`, 'POST', relation)
+}
+
+export function deleteProjectRelation(projectId: number, relationId: number): Promise<void> {
+  return sendJson(`/projects/${projectId}/relations/${relationId}`, 'DELETE')
 }
