@@ -3,17 +3,21 @@ import { computed, onMounted, ref } from 'vue'
 import {
   createCategory,
   createProject,
+  createProjectRelation,
   createTask,
   deleteProject as apiDeleteProject,
+  deleteProjectRelation,
   deleteTask as apiDeleteTask,
   getCategories,
+  getProjectRelations,
   getProjectTasks,
   getProjects,
   updateProject,
   updateTask,
 } from './api'
+import { RELATION_OPTIONS, candidateProjects } from './relations'
 import { STATUSES, STATUS_LABEL, TAG_CLASS } from './status'
-import type { Category, Project, ProjectStatus, Task, TaskPriority, TaskStatus } from './types'
+import type { Category, Project, ProjectRelation, ProjectStatus, Task, TaskPriority, TaskStatus } from './types'
 
 const COLUMNS: { key: TaskStatus; label: string }[] = [
   { key: 'TODO', label: 'To Do' },
@@ -162,7 +166,8 @@ async function loadTasks() {
 async function openBoard(id: number) {
   activeProjectId.value = id
   view.value = 'board'
-  await loadTasks()
+  relations.value = []
+  await Promise.all([loadTasks(), loadRelations()])
 }
 function backToList() {
   returnTo.value = null
@@ -170,6 +175,75 @@ function backToList() {
   activeProjectId.value = null
   activeTasks.value = []
   tasksLoading.value = false
+  relations.value = []
+}
+
+// --- linked projects ---
+const relations = ref<ProjectRelation[]>([])
+const relationError = ref<string | null>(null)
+
+async function loadRelations() {
+  const projectId = activeProjectId.value
+  if (projectId === null) return
+  relationError.value = null
+  try {
+    const list = await getProjectRelations(projectId)
+    if (activeProjectId.value === projectId) relations.value = list
+  } catch (e) {
+    if (activeProjectId.value === projectId) {
+      relationError.value = e instanceof Error ? e.message : 'Failed to load linked projects'
+    }
+  }
+}
+
+async function removeRelation(relation: ProjectRelation) {
+  const projectId = activeProjectId.value
+  if (projectId === null) return
+  try {
+    await deleteProjectRelation(projectId, relation.id)
+  } catch (e) {
+    relationError.value = e instanceof Error ? e.message : 'Failed to remove link'
+  }
+  await loadRelations()
+}
+
+const newRelationOpen = ref(false)
+const newRelationKey = ref('')
+const newRelationOtherId = ref<number | null>(null)
+const newRelationSaving = ref(false)
+const newRelationError = ref<string | null>(null)
+const relationCandidates = computed(() =>
+  activeProjectId.value === null ? [] : candidateProjects(projects.value, activeProjectId.value),
+)
+
+function openNewRelation() {
+  newRelationKey.value = ''
+  newRelationOtherId.value = null
+  newRelationError.value = null
+  newRelationOpen.value = true
+}
+function closeNewRelation() {
+  newRelationOpen.value = false
+}
+async function saveNewRelation() {
+  const projectId = activeProjectId.value
+  const option = RELATION_OPTIONS.find((o) => o.key === newRelationKey.value)
+  if (projectId === null || !option || newRelationOtherId.value === null) return
+  newRelationSaving.value = true
+  newRelationError.value = null
+  try {
+    await createProjectRelation(projectId, {
+      type: option.type,
+      direction: option.direction,
+      otherProjectId: newRelationOtherId.value,
+    })
+    newRelationOpen.value = false
+    await loadRelations()
+  } catch (e) {
+    newRelationError.value = e instanceof Error ? e.message : 'Failed to add link'
+  } finally {
+    newRelationSaving.value = false
+  }
 }
 
 // --- new project dialog ---
@@ -562,6 +636,28 @@ function subtaskLabel(subtasks: { done: boolean }[]): string {
       </div>
       <p v-if="activeProject.description" class="proj-board-desc">{{ activeProject.description }}</p>
 
+      <section class="proj-links">
+        <div class="proj-links-head">
+          <span class="proj-col-label">Linked projects</span>
+          <button class="btn btn-secondary" @click="openNewRelation">+ Add link</button>
+        </div>
+        <p v-if="relationError" class="upload-error">{{ relationError }}</p>
+        <ul v-if="relations.length" class="proj-links-list">
+          <li v-for="r in relations" :key="r.id" class="proj-link-row">
+            <button class="proj-link-open" @click="openBoard(r.otherProjectId)">
+              <span class="proj-link-label">{{ r.label }}</span>
+              <span class="proj-link-arrow">→</span>
+              <span class="proj-link-name">{{ r.otherProjectName }}</span>
+            </button>
+            <span class="tag" :class="TAG_CLASS[r.otherProjectStatus]">{{ STATUS_LABEL[r.otherProjectStatus] }}</span>
+            <button class="btn btn-ghost btn-icon" aria-label="Remove link" title="Remove link" @click="removeRelation(r)">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg>
+            </button>
+          </li>
+        </ul>
+        <p v-else class="proj-col-empty">No linked projects.</p>
+      </section>
+
       <p v-if="tasksLoading" style="color: var(--color-neutral-500)">Loading tasks…</p>
       <div v-else class="proj-board">
         <div
@@ -594,6 +690,40 @@ function subtaskLabel(subtasks: { done: boolean }[]): string {
         </div>
       </div>
     </template>
+
+    <!-- new link dialog -->
+    <div v-if="newRelationOpen" class="dialog-backdrop" @click="closeNewRelation">
+      <div class="dialog" @click.stop>
+        <div class="dialog-title">Link {{ activeProject?.name }} to…</div>
+        <div class="dialog-body proj-dialog-body">
+          <div class="field">
+            <label for="nr-type">Link type</label>
+            <select id="nr-type" class="input" v-model="newRelationKey">
+              <option value="" disabled>Choose how they're linked</option>
+              <option v-for="o in RELATION_OPTIONS" :key="o.key" :value="o.key">{{ o.label }}</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="nr-project">Project</label>
+            <select id="nr-project" class="input" v-model.number="newRelationOtherId">
+              <option :value="null" disabled>Choose a project</option>
+              <option v-for="p in relationCandidates" :key="p.id" :value="p.id">{{ p.name }}</option>
+            </select>
+          </div>
+        </div>
+        <p v-if="newRelationError" class="upload-error">{{ newRelationError }}</p>
+        <div class="dialog-actions">
+          <button class="btn btn-ghost" @click="closeNewRelation">Cancel</button>
+          <button
+            class="btn btn-primary"
+            :disabled="!newRelationKey || newRelationOtherId === null || newRelationSaving"
+            @click="saveNewRelation"
+          >
+            {{ newRelationSaving ? 'Linking…' : 'Add link' }}
+          </button>
+        </div>
+      </div>
+    </div>
 
     <!-- new project dialog -->
     <div v-if="newProjectOpen" class="dialog-backdrop" @click="closeNewProject">
@@ -786,6 +916,16 @@ function subtaskLabel(subtasks: { done: boolean }[]): string {
 .proj-board-head.has-desc { margin-bottom: var(--space-3); }
 .proj-board-desc { margin: 0 0 var(--space-6); font-size: 14px; line-height: 1.6; color: var(--color-neutral-700); white-space: pre-wrap; }
 .proj-board-actions { display: flex; gap: var(--space-2); }
+
+.proj-links { margin-bottom: var(--space-6); }
+.proj-links-head { display: flex; justify-content: space-between; align-items: center; padding-bottom: var(--space-2); margin-bottom: var(--space-2); border-bottom: 1px solid var(--color-divider); }
+.proj-links-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+.proj-link-row { display: flex; align-items: center; gap: var(--space-3); }
+.proj-link-open { display: flex; align-items: baseline; gap: var(--space-2); background: none; border: 0; padding: var(--space-1) 0; cursor: pointer; font: inherit; color: inherit; text-align: left; }
+.proj-link-open:hover .proj-link-name { text-decoration: underline; }
+.proj-link-label { font-size: 12px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--color-neutral-600); min-width: 92px; }
+.proj-link-arrow { color: var(--color-neutral-500); }
+.proj-link-name { font-size: 14px; }
 
 .proj-board { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-5); align-items: start; }
 .proj-col { display: flex; flex-direction: column; gap: var(--space-3); background: var(--color-surface); padding: var(--space-3); border-radius: var(--radius-lg); min-height: 200px; }
