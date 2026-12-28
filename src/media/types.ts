@@ -27,6 +27,8 @@ export interface MediaTypeInfo {
   readOnly: FieldInfo[]
   filters: string[]
   sorts: string[]
+  /** Chapters at which a Waiting item becomes Ready; null (or absent on an older backend) if the type has neither. */
+  readyChapters?: number | null
 }
 
 export interface ChildSummary {

@@ -21,7 +21,9 @@ Flutter app covers much of the same ground on a phone.
   Each field card lists what's **Active**: every In Progress resource and linked project in it.
 - **Media**: browse the 8 media types (from the backend's `/media/types`) with search, filters, sort
   and an "N of M" count; add an item by link, ISBN or name; edit its fields, rating and progress;
-  mark a series Caught Up; delete an item.
+  mark a series Caught Up; delete an item. Fanfiction, web novels and manga can be parked as Waiting:
+  the list shows how close each is to 50 chapters, and once Homebase marks them Ready they get a count
+  on the type's button, a banner and the top of the list.
 - **Settings**: choose which API the app calls (local or production URL); manage the transaction
   tag rules (SQL `UPDATE` statements), re-apply them to every transaction, and import a whole rules
   script at once.

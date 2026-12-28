@@ -10,6 +10,7 @@ function fakeApi(over: Partial<MediaApi> = {}): MediaApi {
   return {
     getMediaTypes: vi.fn().mockResolvedValue([]),
     listItems: vi.fn().mockResolvedValue([]),
+    getReadyCounts: vi.fn().mockResolvedValue({}),
     ...over,
   }
 }
@@ -154,5 +155,29 @@ describe('media store', () => {
     expect(store.loading).toBe(false)
     expect(store.waking).toBe(false)
     expect(store.error).toBe('down')
+  })
+
+  it('counts ready items from the server until the list is loaded, then from the list', async () => {
+    const ready = { ...item(1), status: 'Ready', parentId: null }
+    const store = createMediaStore(fakeApi({
+      getReadyCounts: vi.fn().mockResolvedValue({ FANFICTION: 2, MANGA: 1 }),
+      listItems: vi.fn().mockResolvedValue([ready, { ...item(2), status: 'TBR' }]),
+    }))
+    expect(store.readyCount('FANFICTION')).toBe(0)
+    await store.loadReadyCounts()
+    expect(store.readyCount('FANFICTION')).toBe(2)
+    expect(store.readyCount('MOVIE')).toBe(0)
+    await store.loadItems('FANFICTION')
+    expect(store.readyCount('FANFICTION')).toBe(1)
+    store.replaceItem({ ...ready, status: 'Reading' })
+    expect(store.readyCount('FANFICTION')).toBe(0)
+    expect(store.readyCount('MANGA')).toBe(1)
+  })
+
+  it('a failed count is not shown as an error', async () => {
+    const store = createMediaStore(fakeApi({ getReadyCounts: vi.fn().mockRejectedValue(new Error('old backend')) }))
+    await store.loadReadyCounts()
+    expect(store.error).toBeNull()
+    expect(store.readyCount('MANGA')).toBe(0)
   })
 })

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildPatch, deleteConfirmText, displayName, filterItems, filterSummary, isRunActive, matchOptions, runSummary, labelOptions, nextProgress, ratingSteps, sortItems, starValue, withItem } from '../logic'
+import { buildPatch, deleteConfirmText, displayName, filterItems, filterSummary, isRunActive, matchOptions, runSummary, labelOptions, nextProgress, ratingSteps, readyFirst, readyMessage, sortItems, starValue, waitingProgress, withItem } from '../logic'
 import { emptyFilters, type FieldInfo, type MediaItem, type UpdateRun } from '../types'
 
 let nextId = 1
@@ -213,5 +213,25 @@ describe('runSummary', () => {
   it('knows which states are still going', () => {
     expect(['none', 'requested', 'queued', 'in_progress', 'completed'].map((s) => isRunActive(run({ status: s as UpdateRun['status'] }))))
       .toEqual([false, true, true, true, false])
+  })
+})
+
+describe('waiting and ready', () => {
+  it('puts ready items first and keeps the rest in order', () => {
+    const items = [item({ status: 'TBR' }), item({ status: 'Ready' }), item({ status: null }), item({ status: 'Ready' })]
+    expect(readyFirst(items)).toEqual([items[1], items[3], items[0], items[2]])
+  })
+  it('words the banner for one and for many', () => {
+    expect(readyMessage(1)).toBe('1 story is ready to read')
+    expect(readyMessage(2)).toBe('2 stories are ready to read')
+  })
+  it('measures a waiting item against the threshold', () => {
+    expect(waitingProgress(item({ status: 'Waiting', total: 38 }), 50)).toEqual({ text: '38 / 50', percent: 76 })
+    expect(waitingProgress(item({ status: 'Waiting', total: null }), 50)).toEqual({ text: '— / 50', percent: 0 })
+    expect(waitingProgress(item({ status: 'Waiting', total: 60 }), 50)?.percent).toBe(100)
+  })
+  it('has no waiting progress for other statuses or without a threshold', () => {
+    expect(waitingProgress(item({ status: 'TBR', total: 38 }), 50)).toBeNull()
+    expect(waitingProgress(item({ status: 'Waiting', total: 38 }), undefined)).toBeNull()
   })
 })
