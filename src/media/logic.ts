@@ -47,6 +47,27 @@ export function sortItems(items: MediaItem[], sort: Sort): MediaItem[] {
   })
 }
 
+/** Ready items first; everything else keeps its order. */
+export function readyFirst(items: MediaItem[]): MediaItem[] {
+  return [...items.filter((i) => i.status === 'Ready'), ...items.filter((i) => i.status !== 'Ready')]
+}
+
+export function readyMessage(count: number): string {
+  return count === 1 ? '1 story is ready to read' : `${count} stories are ready to read`
+}
+
+/** How far a Waiting item is towards `readyChapters`; null when it isn't waiting. */
+export function waitingProgress(
+  item: MediaItem,
+  readyChapters: number | null | undefined,
+): { text: string; percent: number } | null {
+  if (item.status !== 'Waiting' || !readyChapters) return null
+  return {
+    text: `${item.total ?? '—'} / ${readyChapters}`,
+    percent: Math.min(100, Math.round(((item.total ?? 0) / readyChapters) * 100)),
+  }
+}
+
 export function labelOptions(items: MediaItem[], key: string): string[] {
   const values = new Set<string>()
   for (const item of items) {

@@ -4,7 +4,7 @@ import AddMediaDialog from './AddMediaDialog.vue'
 import MediaDrawer from './MediaDrawer.vue'
 import MediaFilters from './MediaFilters.vue'
 import UpdateRunPanel from './UpdateRunPanel.vue'
-import { displayName, filterItems, sortItems } from './logic'
+import { displayName, filterItems, readyFirst, readyMessage, sortItems, waitingProgress } from './logic'
 import { useMediaStore } from './store'
 import { emptyFilters } from './types'
 import type { MediaItem, MediaTypeKey } from './types'
@@ -34,7 +34,17 @@ function setFilters(next: ReturnType<typeof emptyFilters>) {
 }
 
 const topLevelCount = computed(() => (items.value ?? []).filter((i) => i.parentId === null).length)
-const shown = computed(() => sortItems(filterItems(items.value ?? [], filters.value), sort.value))
+const shown = computed(() => readyFirst(sortItems(filterItems(items.value ?? [], filters.value), sort.value)))
+
+const ready = computed(() => (selectedType.value ? store.readyCount(selectedType.value) : 0))
+const showingReady = computed(() => {
+  const status = filters.value.options.status ?? []
+  return status.length === 1 && status[0] === 'Ready'
+})
+/** Starts from empty filters, so an earlier search can't hide a ready story. */
+function toggleReady() {
+  setFilters(showingReady.value ? emptyFilters() : { ...emptyFilters(), options: { status: ['Ready'] } })
+}
 
 const sorts = computed(() => (info.value?.sorts ?? []).filter((s): s is Sort => s in SORT_LABEL))
 
@@ -76,6 +86,7 @@ function open(type: MediaTypeKey) {
 }
 
 async function start() {
+  void store.loadReadyCounts()
   await store.loadTypes()
   if (!selectedType.value && store.types.length) open(store.types[0]!.type)
 }
@@ -87,11 +98,13 @@ function retry() {
 }
 
 function refresh() {
+  void store.loadReadyCounts()
   if (selectedType.value) void store.loadItems(selectedType.value, true)
 }
 
 /** Reload what a finished update covered, so new chapters show without a manual refresh. */
 function onRunCompleted(type: MediaTypeKey | 'ALL' | null) {
+  void store.loadReadyCounts()
   for (const t of Object.keys(store.itemsByType) as MediaTypeKey[]) {
     if (type === null || type === 'ALL' || type === t) void store.loadItems(t, true)
   }
@@ -128,6 +141,7 @@ onMounted(start)
         @click="open(t.type)"
       >
         {{ t.label }}
+        <span v-if="store.readyCount(t.type)" class="media-ready-count" :aria-label="`${store.readyCount(t.type)} ready to read`">{{ store.readyCount(t.type) }}</span>
       </button>
     </div>
 
@@ -139,6 +153,11 @@ onMounted(start)
     </p>
 
     <template v-if="info && items">
+      <p v-if="ready || showingReady" class="media-ready">
+        <span>{{ ready ? readyMessage(ready) : 'No stories are ready to read' }}</span>
+        <button class="btn btn-secondary" @click="toggleReady">{{ showingReady ? 'Show all' : 'Show' }}</button>
+      </p>
+
       <MediaFilters :info="info" :items="items" :model-value="filters" @update:model-value="setFilters" />
 
       <div class="media-bar">
@@ -173,9 +192,18 @@ onMounted(start)
             @click="selectedId = item.id"
           >
             <td :class="{ 'media-muted': !item.name }">{{ displayName(item) ?? '—' }}</td>
-            <td>{{ item.status ?? '—' }}</td>
+            <td>
+              <span v-if="item.status === 'Ready'" class="tag tag-accent media-ready-tag">Ready</span>
+              <template v-else>{{ item.status ?? '—' }}</template>
+            </td>
             <td>{{ stars(item.rating) }}</td>
-            <td v-if="hasProgress">{{ progress(item) }}</td>
+            <td v-if="hasProgress">
+              <span v-if="waitingProgress(item, info.readyChapters)" class="media-wait" title="Chapters so far, out of what it needs to be Ready">
+                <span class="media-wait-bar"><span :style="{ width: `${waitingProgress(item, info.readyChapters)!.percent}%` }" /></span>
+                {{ waitingProgress(item, info.readyChapters)!.text }}
+              </span>
+              <template v-else>{{ progress(item) }}</template>
+            </td>
             <td v-for="c in extraColumns" :key="c.key">{{ cell(item, c.key) }}</td>
           </tr>
           <tr v-if="!shown.length">
@@ -210,5 +238,11 @@ onMounted(start)
 .media-muted { color: var(--color-neutral-500); }
 .media-row { cursor: pointer; }
 .media-row.selected { background: color-mix(in srgb, var(--color-accent) 10%, transparent); }
+.media-ready-count { margin-left: var(--space-2); min-width: 18px; padding: 0 5px; border-radius: 9px; font-size: 11px; line-height: 18px; text-align: center; background: var(--color-accent-2-700); color: #fff; }
+.media-ready { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin: 0 0 var(--space-4); padding: var(--space-3) var(--space-4); background: var(--color-accent-100); color: var(--color-accent-800); border-radius: var(--radius-md); }
+.media-ready-tag { font-weight: 600; text-transform: uppercase; }
+.media-wait { display: inline-flex; align-items: center; gap: var(--space-2); white-space: nowrap; }
+.media-wait-bar { width: 72px; height: 6px; border-radius: 3px; overflow: hidden; background: var(--color-neutral-200); }
+.media-wait-bar > span { display: block; height: 100%; background: var(--color-accent); }
 .media-empty { text-align: center; color: var(--color-neutral-500); }
 </style>

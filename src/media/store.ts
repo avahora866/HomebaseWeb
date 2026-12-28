@@ -3,13 +3,15 @@ import * as realApi from './api'
 import { withItem } from './logic'
 import type { MediaFilters, MediaItem, MediaTypeInfo, MediaTypeKey } from './types'
 
-export type MediaApi = Pick<typeof realApi, 'getMediaTypes' | 'listItems'>
+export type MediaApi = Pick<typeof realApi, 'getMediaTypes' | 'listItems' | 'getReadyCounts'>
 
 const WAKING_DELAY_MS = 5000
 
 interface MediaState {
   types: MediaTypeInfo[]
   itemsByType: Partial<Record<MediaTypeKey, MediaItem[]>>
+  /** From the server; `readyCount` prefers a loaded list, which also reflects edits. */
+  readyCounts: Partial<Record<MediaTypeKey, number>>
   loading: boolean
   waking: boolean
   error: string | null
@@ -20,6 +22,7 @@ export function createMediaStore(api: MediaApi = realApi) {
   const state = reactive<MediaState>({
     types: [],
     itemsByType: {},
+    readyCounts: {},
     loading: false,
     waking: false,
     error: null,
@@ -77,6 +80,20 @@ export function createMediaStore(api: MediaApi = realApi) {
     }
   }
 
+  /** The counts are a hint on the type buttons, so a failure just leaves them as they were. */
+  async function loadReadyCounts(): Promise<void> {
+    try {
+      state.readyCounts = await api.getReadyCounts()
+    } catch {
+      // Nothing to show.
+    }
+  }
+
+  function readyCount(type: MediaTypeKey): number {
+    const list = state.itemsByType[type]
+    return list ? list.filter((i) => i.status === 'Ready').length : state.readyCounts[type] ?? 0
+  }
+
   function replaceItem(item: MediaItem): void {
     const list = state.itemsByType[item.mediaType]
     if (list) state.itemsByType[item.mediaType] = withItem(list, item)
@@ -96,7 +113,7 @@ export function createMediaStore(api: MediaApi = realApi) {
     return state.types.find((t) => t.type === type)
   }
 
-  return Object.assign(state, { loadTypes, loadItems, clearError, replaceItem, removeItem, addItem, typeInfo })
+  return Object.assign(state, { loadTypes, loadItems, loadReadyCounts, readyCount, clearError, replaceItem, removeItem, addItem, typeInfo })
 }
 
 let defaultStore: ReturnType<typeof createMediaStore> | undefined

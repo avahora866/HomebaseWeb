@@ -31,6 +31,11 @@ export function listItems(type: MediaTypeKey): Promise<MediaItem[]> {
   return request(`/media/items?type=${encodeURIComponent(type)}`, 'GET')
 }
 
+/** How many items are Ready, for each type that has that status. */
+export function getReadyCounts(): Promise<Partial<Record<MediaTypeKey, number>>> {
+  return request('/media/items/ready-counts', 'GET')
+}
+
 export function getItem(id: number): Promise<MediaItem> {
   return request(`/media/items/${id}`, 'GET')
 }
